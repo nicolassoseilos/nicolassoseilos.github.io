@@ -1,10 +1,10 @@
 // Network first, so a new version shows the next time the app opens; the cache is only for when there is no signal.
-const C = 'agentium-app-2', FILES = ['./', 'app.css', 'app.js', 'fonts/fredoka.woff2', 'fonts/figtree.woff2', 'icon-192.png', 'robot-happy.webp', 'robot-sleep.webp', 'robot-worry.webp', 'robot-party.webp'];
+const C = 'agentium-app-3', FILES = ['./', 'app.css', 'app.js', 'fonts/fredoka.woff2', 'fonts/figtree.woff2', 'icon-192.png', 'robot-happy.webp', 'robot-sleep.webp', 'robot-worry.webp', 'robot-party.webp'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('agentium-app-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith('/app/')) return;
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
 self.addEventListener('push', e => {

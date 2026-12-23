@@ -129,7 +129,7 @@ ${wait ? `<div class="typing">${maria()}<span>${c.at(-1).status === 'reading' ? 
   settings() {
     return `<h1>Settings</h1><section class="sec"><h2>Phone pings</h2><p style="margin:6px 0 10px">Only these four things can ever ping you. The list is locked, so nothing else gets through.</p><div class="box">${[['Maria\u2019s line is down', 'Any time, day or night'], ['A top-up has to happen today', 'With how much to add'], ['A decision of yours is blocking today\u2019s work', 'With what it blocks'], ['A test needs you on your phone', '']].map((x, i) => `<div class="kv"><span><b>${x[0]}</b>${x[1] ? `<br><span class="m s">${x[1]}</span>` : ''}</span></div>`).join('')}</div><div id="push" style="margin-top:16px"></div></section>
 <section class="sec"><h2>Put it on your phone</h2><p style="margin-top:6px">On your iPhone, open this page in Safari, tap the Share button, then Add to Home Screen. Open it from there, log in once, then come back here and turn on pings.</p></section>
-<section class="sec"><button class="btn plain" data-out>Log out</button></section>`;
+<section class="sec"><h2>Your login</h2>${F.ceo_ready ? `<div class="calm" style="margin:10px 0 16px">${tick('done')}<span>agentium-ceo, with your headquarters password</span></div>` : `<p style="margin:6px 0 12px">Type your headquarters password once, so agentium-ceo works here too. It stays on this device.</p><form id="link" style="display:grid;gap:12px;max-width:380px;margin-bottom:22px"><input type="text" name="username" autocomplete="username" value="agentium-ceo" hidden><label for="hqpass" style="font-weight:700">Headquarters password<input id="hqpass" type="password" autocomplete="current-password" required style="margin-top:6px"></label><button class="btn sea">Use agentium-ceo</button><p id="linkmsg" class="err" role="status"></p></form>`}<button class="btn plain" data-out>Log out</button></section>`;
   }
 };
 const step = (x, n) => `<div class="st" ${n === 0 ? 'style="border-top:0"' : ''}>${tick(x.status)}<div><b>${esc(x.title)}</b>${x.proof ? `<span class="m s">${esc(x.proof)}</span>` : ''}${x.count_goal ? `${bar(pct(x.count_now, x.count_goal), 'thin')}<span class="m s num">${x.count_now} of ${x.count_goal}</span>` : ''}</div></div>`;
@@ -193,10 +193,26 @@ async function pushOn() {
 }
 async function pushOff() { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) { await rpc('app_push_off', { p_token: token, p_endpoint: s.endpoint }).catch(() => { }); await s.unsubscribe(); } pushBox(); }
 
+/* ---------- agentium-ceo ---------- */
+// The same sum the headquarters gate does with the name and password. Only a fingerprint of the result leaves this device.
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16));
+const stretch = async (pass, salt, iterations) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, await crypto.subtle.importKey('raw', new TextEncoder().encode('agentium-ceo\n' + pass), 'PBKDF2', false, ['deriveBits']), 256));
+const print = async raw => hex(await crypto.subtle.digest('SHA-256', raw));
+async function linkCeo(pass) {   // true once the headquarters itself opens with this key
+  const b = new Uint8Array(await (await fetch('/agentium-hq/app.bin')).arrayBuffer()); if (new TextDecoder().decode(b.slice(0, 4)) !== 'AHQ1') return false;
+  const salt = b.slice(4, 20), iter = new DataView(b.buffer).getUint32(32), saved = mem.get('agentium-hq-key');
+  if (!pass && !saved) return false;
+  const raw = pass ? await stretch(pass, salt, iter) : Uint8Array.from(atob(saved), c => c.charCodeAt(0));
+  try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(20, 32) }, await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), b.slice(36)); } catch { return false; }
+  return (await rpc('app_ceo_setup', { p_token: token, p_salt: hex(salt), p_iter: iter, p_proof: await print(raw) })).ok === true;
+}
+let linking = false;
+const autoLink = () => { if (F && !F.ceo_ready && !linking && mem.get('agentium-hq-key')) { linking = true; linkCeo().then(ok => ok && load()).catch(() => { }); } };
+
 /* ---------- login and loading ---------- */
 function login(msg) {
   document.body.classList.remove('menu'); F = null; document.title = 'Agentium';
-  root.innerHTML = `<div class="login"><form id="login">${maria()}<h1 style="text-align:center">Agentium</h1><label for="email">Email<input id="email" name="username" type="email" autocomplete="username" required></label><label for="pass">Password<input id="pass" name="password" type="password" autocomplete="current-password" required></label>${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button class="btn sea">Log in</button><p class="s m" style="text-align:center">Same login as your headquarters and balance page. You only do this once on each device.</p></form></div>`;
+  root.innerHTML = `<div class="login"><form id="login">${maria()}<h1 style="text-align:center">Agentium</h1><label for="name">Name<input id="name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="agentium-ceo" required></label><label for="pass">Password<input id="pass" name="password" type="password" autocomplete="current-password" required></label>${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button class="btn sea">Log in</button><p class="s m" style="text-align:center">Same name and password as Agentium HQ. You only do this once on each device.</p></form></div>`;
 }
 let busy = false;
 async function load(first) {
@@ -208,6 +224,7 @@ async function load(first) {
     const sig = JSON.stringify({ ...r, now: 0, line: { ...r.line, checked: 0 }, money: r.money.map(m => [m.left, m.pending]) });
     if (first || sig !== lastSig) { lastSig = sig; const t = document.activeElement?.id === 'txt'; draw(!first); if (t) focusTxt(); }
     if (!asked) { asked = true; celebrate(); }
+    autoLink();
   } catch {
     if (!F) { const c = mem.get('agentium-app-last'); if (c && token) { F = JSON.parse(c); stale = true; draw(); } else { login('No connection. Try again in a moment.'); } }
     else if (!stale) { stale = true; draw(true); }
@@ -238,8 +255,10 @@ root.addEventListener('input', e => { if (e.target.id === 'txt') { draft = e.tar
 root.addEventListener('keydown', e => { if (e.target.id === 'txt' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); send(e.target.value); } });
 root.addEventListener('submit', async e => {
   e.preventDefault(); if (e.target.id === 'say') return send(document.getElementById('txt').value);
-  const b = e.target.querySelector('button'), em = e.target.querySelector('#email').value; b.disabled = true; b.textContent = 'Logging in';
-  try { const r = await rpc('hq_login', { p_user: em, p_pass: e.target.querySelector('#pass').value }); if (!r.ok) { login(r.error); document.getElementById('email').value = em; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
+  if (e.target.id === 'link') { const b = e.target.querySelector('button'), m = document.getElementById('linkmsg'); b.disabled = true; m.textContent = 'Checking'; const ok = await linkCeo(document.getElementById('hqpass').value).catch(() => false); b.disabled = false; if (ok) load(true); else m.textContent = 'That didn\u2019t open the headquarters. Try the password again.'; return; }
+  const b = e.target.querySelector('button'), em = e.target.querySelector('#name').value.trim(), pw = e.target.querySelector('#pass').value; b.disabled = true; b.textContent = 'Logging in';
+  try { let proof = null; if (em.toLowerCase() === 'agentium-ceo') { const c = await rpc('app_ceo_params', {}); if (c.salt) proof = await print(await stretch(pw, unhex(c.salt), c.iter)); }
+    const r = await rpc('app_login', { p_user: em, p_proof: proof, p_pass: pw }); if (!r.ok) { login(r.error); document.getElementById('name').value = em; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('menu'); });
 addEventListener('hashchange', () => { document.body.classList.remove('menu'); if (F) { draw(); if (here() === 'talk') load(); } });
