@@ -198,13 +198,14 @@ async function pushOff() { const s = await (await navigator.serviceWorker.ready)
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16));
 const stretch = async (pass, salt, iterations) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, await crypto.subtle.importKey('raw', new TextEncoder().encode('agentium-ceo\n' + pass), 'PBKDF2', false, ['deriveBits']), 256));
 const print = async raw => hex(await crypto.subtle.digest('SHA-256', raw));
-async function linkCeo(pass) {   // true once the headquarters itself opens with this key
-  const b = new Uint8Array(await (await fetch('/agentium-hq/app.bin')).arrayBuffer()); if (new TextDecoder().decode(b.slice(0, 4)) !== 'AHQ1') return false;
-  const salt = b.slice(4, 20), iter = new DataView(b.buffer).getUint32(32), saved = mem.get('agentium-hq-key');
-  if (!pass && !saved) return false;
-  const raw = pass ? await stretch(pass, salt, iter) : Uint8Array.from(atob(saved), c => c.charCodeAt(0));
+// Opens the headquarters with the password here, then our own server repeats that check before it trusts it. True when agentium-ceo is ready.
+async function linkCeo(pass) {
+  const b = new Uint8Array(await (await fetch('/agentium-hq/app.bin')).arrayBuffer()), saved = mem.get('agentium-hq-key');
+  if (new TextDecoder().decode(b.slice(0, 4)) !== 'AHQ1' || (!pass && !saved)) return false;
+  const raw = pass ? await stretch(pass, b.slice(4, 20), new DataView(b.buffer).getUint32(32)) : Uint8Array.from(atob(saved), c => c.charCodeAt(0));
   try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(20, 32) }, await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), b.slice(36)); } catch { return false; }
-  return (await rpc('app_ceo_setup', { p_token: token, p_salt: hex(salt), p_iter: iter, p_proof: await print(raw) })).ok === true;
+  const r = await (await fetch(API.replace('rest/v1/rpc/', 'functions/v1/agentium-link'), { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify({ key: hex(raw) }) })).json();
+  return r.ok ? print(raw) : false;
 }
 let linking = false;
 const autoLink = () => { if (F && !F.ceo_ready && !linking && mem.get('agentium-hq-key')) { linking = true; linkCeo().then(ok => ok && load()).catch(() => { }); } };
@@ -258,7 +259,8 @@ root.addEventListener('submit', async e => {
   if (e.target.id === 'link') { const b = e.target.querySelector('button'), m = document.getElementById('linkmsg'); b.disabled = true; m.textContent = 'Checking'; const ok = await linkCeo(document.getElementById('hqpass').value).catch(() => false); b.disabled = false; if (ok) load(true); else m.textContent = 'That didn\u2019t open the headquarters. Try the password again.'; return; }
   const b = e.target.querySelector('button'), em = e.target.querySelector('#name').value.trim(), pw = e.target.querySelector('#pass').value; b.disabled = true; b.textContent = 'Logging in';
   try { let proof = null; if (em.toLowerCase() === 'agentium-ceo') { const c = await rpc('app_ceo_params', {}); if (c.salt) proof = await print(await stretch(pw, unhex(c.salt), c.iter)); }
-    const r = await rpc('app_login', { p_user: em, p_proof: proof, p_pass: pw }); if (!r.ok) { login(r.error); document.getElementById('name').value = em; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
+    let r = await rpc('app_login', { p_user: em, p_proof: proof, p_pass: pw });
+    if (!r.ok && em.toLowerCase() === 'agentium-ceo') { const p = await linkCeo(pw).catch(() => false); if (p) r = await rpc('app_login', { p_user: em, p_proof: p, p_pass: pw }); else r.error = 'That password doesn\u2019t open Agentium HQ. Check it and try again.'; } if (!r.ok) { login(r.error); document.getElementById('name').value = em; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('menu'); });
 addEventListener('hashchange', () => { document.body.classList.remove('menu'); if (F) { draw(); if (here() === 'talk') load(); } });
