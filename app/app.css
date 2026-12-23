@@ -122,7 +122,7 @@ main{padding:calc(30px + var(--safeT)) clamp(16px,4vw,44px) 70px;width:100%;max-
 .msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:16px 2px}
 .msg{max-width:84%;border-radius:20px;padding:11px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.nicolas{align-self:flex-end;background:#0b8a96;color:#fff;border-bottom-right-radius:6px}.msg.team{align-self:flex-start;background:var(--soft);border-bottom-left-radius:6px}
-.when{align-self:center;font-size:13px;color:var(--mute);margin-top:8px}.typing{align-self:flex-start;display:flex;gap:10px;align-items:center;color:var(--mute);font-size:15px}.typing .who{width:54px}
+.unsend{align-self:flex-end;border:0;background:none;color:var(--sea);font-weight:700;font-size:14px;min-height:36px;padding:0 8px;margin-top:-6px}.when{align-self:center;font-size:13px;color:var(--mute);margin-top:8px}.typing{align-self:flex-start;display:flex;gap:10px;align-items:center;color:var(--mute);font-size:15px}.typing .who{width:54px}
 form.say{display:flex;gap:10px;align-items:flex-end;padding-top:10px;border-top:2px solid var(--line)}
 textarea,input{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:2px solid var(--line);border-radius:14px;padding:12px 14px;width:100%}textarea{resize:none;max-height:180px;min-height:50px}
 textarea:focus,input:focus{outline:0;border-color:var(--sea)}
