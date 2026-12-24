@@ -3,195 +3,144 @@
 const API = 'https://dlxplhhsjmwilgwwjryx.supabase.co/rest/v1/rpc/', PUB = 'sb_publishable_7G5H8UEOUuRb0Q4rZnebeA_zyBidQeW';
 const root = document.getElementById('app');
 const mem = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
-const TK = 'agentium-app-token', HQ = 'agentium-hq-feed-token';
-let token = mem.get(TK) || mem.get(HQ), F = null, stale = false, open = JSON.parse(mem.get('agentium-app-open') || '{"products":true,"money":false}'), costDay = null, draft = '', asked = false, lastSig = '';
+const TK = 'agentium-app-token', HQ = 'agentium-hq-feed-token', LAST = 'agentium-app-last', PRIV = 'agentium-app-content';
+// F: the numbers, asked for again and again. K: the pictures and words that only show after login, asked for when they change.
+let token = mem.get(TK) || mem.get(HQ), F = null, K = null, stale = false, lastSig = '', say = null, quote = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rpc = async (f, b) => { const r = await fetch(API + f, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) throw new Error('net'); return r.json(); };
 const pct = (d, n) => n ? Math.floor(100 * d / n) : 0;
-const plural = (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}`;
-const CY = o => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Nicosia', ...o });
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Nicosia' }).format(new Date());
-const day = (s, o = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(new Date(s.slice(0, 10) + 'T12:00:00Z'));
-const eur = (n, d = 0) => '€' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
-const amt = (u, n) => u + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const day = s => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(s + 'T12:00:00Z'));
+const num = (n, d = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+const eur = n => '€' + num(n);
+const ago = s => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 6e4)), p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'} ago`; return m < 2 ? 'just now' : m < 60 ? p(m, 'minute') : m < 1440 ? p(Math.round(m / 60), 'hour') : p(Math.round(m / 1440), 'day'); };
+const mix = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
 /* ---------- pictures ---------- */
-const P = (d, x = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
-const I = {
-  tooth: P('<path d="M7.5 3.5C5 3.500 3.800 5.600 4.200 8.300c.300 2.200 1.300 3.200 1.600 5.700.300 2.600.700 6.500 2.200 6.500 1.700 0 1.500-5.500 4-5.500s2.300 5.500 4 5.500c1.500 0 1.900-3.900 2.200-6.500.300-2.500 1.300-3.500 1.600-5.700.400-2.700-.800-4.800-3.300-4.800-2 0-2.700 1-4.500 1s-2.500-1-4.500-1z"/>'),
-  scissors: P('<circle cx="6" cy="6" r="2.700"/><circle cx="6" cy="18" r="2.700"/><path d="M8.300 7.600 20 17M8.300 16.400 20 7"/>'),
-  comb: P('<path d="M4 6h16v4H4zM5 10v8M8.500 10v8M12 10v8M15.500 10v8M19 10v8"/>'),
-  spine: P('<circle cx="14.500" cy="4.500" r="2"/><path d="M5 9.500l5-1.500 3.500 3-3 4 4 2 .5 4M10.500 15 7 20M13.500 11l4.500 1"/>'),
-  paw: P('<ellipse cx="12" cy="16" rx="4.500" ry="3.800"/><circle cx="5.500" cy="11" r="1.600"/><circle cx="9.300" cy="6.500" r="1.700"/><circle cx="14.700" cy="6.500" r="1.700"/><circle cx="18.500" cy="11" r="1.600"/>'),
-  sofa: P('<path d="M5 11V8a2.500 2.500 0 0 1 2.500-2.500h9A2.500 2.500 0 0 1 19 8v3M3 12.500a2 2 0 0 1 4 0V14h10v-1.500a2 2 0 0 1 4 0V18H3zM6 18v2M18 18v2"/>'),
-  chat: P('<path d="M4 5h16v11h-9l-5 4v-4H4z"/><path d="M8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/>'),
-  home: P('<path d="M4 11 12 4l8 7v9h-5.500v-5h-5v5H4z"/>'), box: P('<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>'),
-  coin: P('<circle cx="12" cy="12" r="8.500"/><path d="M15 8.800a4 4 0 1 0 0 6.400M7.800 11h5M7.800 13.300h4"/>'), cal: P('<rect x="4" y="5.500" width="16" height="14.500" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>'),
-  user: P('<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20c.7-4 3.700-6 7.500-6s6.800 2 7.500 6"/>'), tank: P('<rect x="6" y="6" width="12" height="15" rx="2.500"/><path d="M10 3h4v3h-4zM6 13.500h12"/>'),
-  moon: P('<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>'), gear: P('<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>'),
-  menu: P('<path d="M4 7h16M4 12h16M4 17h16"/>'), lock: P('<rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), chev: P('<path d="m9 5 7 7-7 7"/>', 'class="chev"'),
-  check: P('<path d="m5 12.500 4.500 4.500L19 7.500"/>', 'style="stroke-width:3.400"'), hand: P('<path d="M12 6v7M12 17.500v.01"/>', 'style="stroke-width:3.400"'), send: P('<path d="M5 12h13M12 5.500l6.500 6.500-6.500 6.500"/>', 'style="stroke-width:3"')
-};
-const flame = on => `<svg viewBox="0 0 40 46" aria-hidden="true"><path d="M21 1c2 8 13 12 13 26 0 10-6 17-14 17S6 38 6 28c0-6 3-9 5-13 1 4 3 5 4 6 3-6 2-13 6-20z" fill="${on ? '#ff8a1f' : 'var(--track)'}"/><path d="M20 24c1 4 6 6 6 12 0 4-3 7-6 7s-6-3-6-7c0-5 5-7 6-12z" fill="${on ? '#ffd24a' : 'var(--bg)'}"/></svg>`;
-// The Agentium robot, rendered in 3D. Moods: happy, sleep, worry, party.
+// The Agentium robot. Moods: happy, sleep, worry, party.
 const maria = (mood = 'happy') => `<img class="who" src="robot-${mood}.webp" width="520" height="456" alt="">`;
-const COL = { dental: ['#1cc3d3', '#0d97a5', '#05363c'], barber: ['#ff8177', '#d9564c', '#4a0f0a'], salon: ['#ff93c2', '#d9649a', '#4d0d2b'], physio: ['#ffae42', '#d98418', '#4a2a00'], vet: ['#7fcf5f', '#59a63b', '#173a08'], therapist: ['#b19bff', '#8a72dd', '#22145a'], chat: ['#6fa8ff', '#4a80d8', '#0a2450'] };
-const paint = id => { const c = COL[id] || COL.dental; return `--c:${c[0]};--cd:${c[1]};--ci:${c[2]}`; };
-const tick = s => `<span class="tick ${s}" aria-label="${{ done: 'Done', doing: 'Being worked on', you: 'Waiting for you', todo: 'Not started' }[s]}">${s === 'done' ? I.check : s === 'you' ? I.hand : ''}</span>`;
-const bar = (w, cls = '') => `<div class="bar ${cls}" role="progressbar" aria-valuenow="${w}" aria-valuemin="0" aria-valuemax="100"><i data-w="${w}"></i></div>`;
+const okTick = '<svg class="ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#38b954"/><path d="m6.500 12.500 3.700 3.700 7.300-7.700" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const burger = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#22313f" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>';
+const flag = '<svg width="30" height="30" viewBox="0 0 30 30" role="img" aria-label="Ready for a pilot"><path d="M7 27V4" stroke="#063f45" stroke-width="3.500" stroke-linecap="round"/><path d="M9 4h17l-4 6 4 6H9Z" fill="#ffc02e"/></svg>';
+const NAVPIC = {
+  home: '<path d="M6 25 25 8l19 17v17a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4Z" fill="#0fb5c4"/><path d="M3 26 25 6l22 20" fill="none" stroke="#0a7680" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="19" y="29" width="12" height="17" rx="3" fill="#fff"/>',
+  money: '<circle cx="25" cy="28" r="19" fill="#d99a10"/><circle cx="25" cy="24" r="19" fill="#ffc02e"/><path d="M32 17a9 9 0 1 0 0 14M14 22h13M14 27h11" fill="none" stroke="#7a5200" stroke-width="3.600" stroke-linecap="round"/>',
+  team: '<path d="M25 11V5" stroke="#2b35b8" stroke-width="4" stroke-linecap="round"/><circle cx="25" cy="5" r="4" fill="#ffc02e"/><rect x="6" y="11" width="38" height="33" rx="12" fill="#3f4be0"/><rect x="11" y="18" width="28" height="19" rx="8" fill="#14163a"/><circle cx="19" cy="27" r="4" fill="#ffc02e"/><circle cx="31" cy="27" r="4" fill="#ffc02e"/>',
+  ideas: '<path d="M25 4a16 16 0 0 0-9 29c2 2 2 3 2 5h14c0-2 0-3 2-5A16 16 0 0 0 25 4Z" fill="#ffd45e"/><path d="M19 42h12M21 47h8" stroke="#5f7080" stroke-width="4" stroke-linecap="round"/><path d="M17 19a8 8 0 0 1 7-7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  clients: '<path d="M8 22h34v20a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#ff8d83"/><path d="M6 8h38l4 13a6 6 0 0 1-11 2 6 6 0 0 1-12 0 6 6 0 0 1-12 0 6 6 0 0 1-11-2Z" fill="#e0473b"/><rect x="20" y="30" width="11" height="16" rx="2" fill="#fff"/>',
+  settings: '<path d="M25 5v8M25 37v8M5 25h8M37 25h8M11 11l5.500 5.500M33.500 33.500 39 39M39 11l-5.500 5.500M16.500 33.500 11 39" stroke="#8fa3b3" stroke-width="7" stroke-linecap="round"/><circle cx="25" cy="25" r="13" fill="#8fa3b3"/><circle cx="25" cy="25" r="5.500" fill="#fff"/>'
+};
+const SKILL = {
+  phone: ['#fff3d1', '#ffc02e', '#ffe09a', '#e59a00', '<path d="M14 5h6l4 11-5 4c2 5 5 8 9 10l4-5 11 4v6c0 4-3 7-7 7C20 41 7 27 7 12c0-4 3-7 7-7Z" transform="translate(2 6)" fill="#d99a10" stroke="#d99a10" stroke-width="4" stroke-linejoin="round"/><path d="M14 5h6l4 11-5 4c2 5 5 8 9 10l4-5 11 4v6c0 4-3 7-7 7C20 41 7 27 7 12c0-4 3-7 7-7Z" transform="translate(2 3)" fill="#ffc02e" stroke="#ffc02e" stroke-width="4" stroke-linejoin="round"/><path d="M14 12c1-3 3-4 5-4" transform="translate(-1 3)" fill="none" stroke="#fff2cc" stroke-width="3" stroke-linecap="round"/>'],
+  messages: ['#e2f7e7', '#6fd488', '#b5e6c1', '#2b9c45', '<path d="M8 13a7 7 0 0 1 7-7h22a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H25L14 45V35a7 7 0 0 1-6-7Z" transform="translate(0 4)" fill="#26913f"/><path d="M8 13a7 7 0 0 1 7-7h22a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H25L14 45V35a7 7 0 0 1-6-7Z" fill="#3cc45f"/><circle cx="18" cy="21" r="3" fill="#fff"/><circle cx="26" cy="21" r="3" fill="#fff"/><circle cx="34" cy="21" r="3" fill="#fff"/>'],
+  inbox: ['#ffeae7', '#ff9d94', '#ffd0ca', '#b3362b', '<rect x="4" y="15" width="44" height="31" rx="7" fill="#d9473b"/><rect x="4" y="11" width="44" height="31" rx="7" fill="#ff8175"/><path d="m10 18 16 13 16-13" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>']
+};
+const ROLES = {
+  boss: ['Boss', 'runs the night', '#0fb5c4', '#0a7f8b', '<path d="M4 18 3 7l5 4 4-7 4 7 5-4-1 11Z" fill="#ffc02e"/>'],
+  researcher: ['Researcher', 'finds out', '#7a5af0', '#5236c4', '<path d="M3 5c4-2 7-1 9 1 2-2 5-3 9-1v14c-4-2-7-1-9 1-2-2-5-3-9-1Z" fill="#fff"/><path d="M12 6v14" stroke="#22313f" stroke-width="2"/>'],
+  planner: ['Planner', 'makes the plan', '#ff7a6e', '#d9473b', '<rect x="5" y="4" width="14" height="17" rx="3" fill="#fff"/><path d="M8 10h8M8 15h6" stroke="#22313f" stroke-width="2.400" stroke-linecap="round"/>'],
+  builder: ['Builder', 'builds it', '#ffae1f', '#d98500', '<path d="M20 7a5 5 0 0 1-7 5l-6 7a2.500 2.500 0 0 1-3-3l7-6a5 5 0 0 1 5-7l-3 4 3 3Z" fill="#fff"/>'],
+  tester: ['Tester', 'tests it', '#3f4be0', '#2b35b8', '<circle cx="10.500" cy="10.500" r="5.500" fill="none" stroke="#fff" stroke-width="3"/><path d="m15 15 5 5" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/>'],
+  auditor: ['Auditor', 'double checks', '#38b954', '#26813b', '<path d="M12 3 20 6v6c0 5-4 8-8 10-4-2-8-5-8-10V6Z" fill="#fff"/><path d="m8.500 12 2.500 2.500 5-5" fill="none" stroke="#22313f" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>'],
+  coach: ['Coach', 'learns', '#ff6bab', '#c93d7c', '<path d="M2 10 12 5l10 5-10 5Z" fill="#fff"/><path d="M6 13v4c3 3 9 3 12 0v-4" fill="none" stroke="#fff" stroke-width="2.400"/>']
+};
+const awake = r => { const w = F.awake?.role; return !!w && w !== 'asleep' && (w === r || r === 'boss'); };
+const robot = (r, does) => { const [name, job, c, d, ic] = ROLES[r], on = awake(r); return `<div class="bot ${on ? 'on' : ''}"><svg viewBox="0 0 72 80" role="img" aria-label="${name}, ${on ? 'working' : 'asleep'}"><g ${on ? '' : 'opacity=".62"'}><path d="M32 18V9" stroke="${d}" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="8" r="4.500" fill="#ffc02e"/><rect x="6" y="19" width="52" height="42" rx="15" fill="${d}"/><rect x="6" y="16" width="52" height="42" rx="15" fill="${c}"/><rect x="12" y="25" width="40" height="25" rx="11" fill="#14163a"/>${on ? '<g class="eyes"><circle cx="24" cy="38" r="5" fill="#ffc02e"/><circle cx="40" cy="38" r="5" fill="#ffc02e"/></g>' : '<path d="M19 38q5 4 10 0M35 38q5 4 10 0" fill="none" stroke="#8fa3b3" stroke-width="3" stroke-linecap="round"/>'}</g>${on ? '<circle cx="58" cy="14" r="8" fill="#38b954" stroke="#fff" stroke-width="3"/>' : '<path class="z" d="M54 6h8l-8 9h8" fill="none" stroke="#7d8f9d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'}<g transform="translate(40 48)"><circle cx="14" cy="14" r="14" fill="#22313f" stroke="#fff" stroke-width="2"/><g transform="translate(4.500 4.500) scale(.8)">${ic}</g></g></svg><b>${name}</b>${does ? `<span>${job}</span>` : ''}</div>`; };
+// The mountain with the flag, behind every page. The hills run on to both sides, so a wide screen is filled too.
+const wall = `<svg class="wall" viewBox="0 0 390 844" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><circle cx="346" cy="722" r="22" fill="#ffd45e"/><path transform="translate(8 -8)" d="M20 716a15 15 0 0 1 15-15 20 20 0 0 1 38 3 13 13 0 0 1 0 27H33a14 14 0 0 1-13-15Z" fill="#fff"/><path class="wide" d="M-1700 844-1480 748-1390 790-1230 700-1000 844ZM-900 844-700 730-610 782-480 716-250 844ZM560 844 740 726 830 784 960 706 1200 844ZM1250 844 1440 740 1530 788 1660 720 1900 844Z" fill="#c0e8ee"/><path d="M-60 844 50 742 110 790 170 736 330 844Z" fill="#a9e0e7"/><g transform="translate(108 344) scale(.6)"><path d="M40 844 238 626q10-12 20 0L450 844Z" fill="#1aa7b5"/><path d="M248 621q-6 0-10 5L40 844H186L218 760 204 716 236 676Z" fill="#35c3d0"/><path d="M238 626q10-12 20 0l30 34-17 10-14-11-18 15-14-13-14 6Z" fill="#fff"/><path d="M248 624V570" stroke="#22313f" stroke-width="5" stroke-linecap="round"/><path d="M251 572c14-7 24 6 40 0v27c-16 6-26-7-40 0Z" fill="#ffc02e"/></g><path d="M-2400 800q600-40 1200 0t1180 6q90-36 200-22t230-28q500-20 1000 24t1200 0v90H-2400Z" fill="#38b954"/><path d="M-2400 822q600-26 1200 4t1180 0q130-30 230-12t200-26q500 40 1000 26t1200 0v60H-2400Z" fill="#2b9c45"/></svg>`;
 
 /* ---------- sums ---------- */
-const stage = (p, s) => { const a = F.steps.filter(x => x.product === p && x.stage === s), d = a.filter(x => x.status === 'done').length; return { a, d, n: a.length, w: pct(d, a.length) }; };
-const now = () => F.products.find(p => stage(p.id, 1).w < 100) || F.products.at(-1);
-const locked = p => p.ord > now().ord;
-const streak = () => { let n = 0; for (const x of F.nights) { if (!x.moved) break; n++; } return n; };
-const cost = (key, d) => { const a = F.costs.filter(c => c.key === key && c.from_date <= d); return a.length ? +a.at(-1).value : 0; };
-const bundle = (b, d) => {
-  const calls = b.minutes / cost('call_minutes', d), parts = [
-    ['Maria thinking', b.minutes * cost('brain_min', d), '#1cc3d3'], ['Her voice and ears', b.minutes * (cost('voice_min', d) + cost('ears_min', d)), '#6fa8ff'],
-    ['Grading every call', calls * cost('grade_call', d), '#ff8177'], ['Phone number and lines', cost('number', d) + +b.channels, '#ffc02e'], ['Servers', cost('server', d) * b.servers + cost('phonebox', d), '#b19bff']];
-  const total = parts.reduce((s, x) => s + x[1], 0); return { parts, total, keep: b.price - total, times: b.price / total };
-};
-const toEur = (u, n) => u === '$' ? n * cost('usd_eur', today()) : u === '£' ? n * cost('gbp_eur', today()) : +n;
-const bills = () => [...F.money.filter(m => +m.monthly).map(m => ({ name: m.label, what: m.about || m.purpose, unit: m.unit, n: +m.monthly, day: m.day, m })), { name: F.costs.find(c => c.key === 'claude_month').label, what: F.costs.find(c => c.key === 'claude_month').note, unit: '€', n: cost('claude_month', today()) }];
-const nextOn = d => { const t = today(), [y, m, dd] = t.split('-').map(Number), x = new Date(Date.UTC(y, m - 1 + (d < dd ? 1 : 0), d)); return x.toISOString().slice(0, 10); };
-const daysTo = s => Math.round((Date.parse(s) - Date.parse(today())) / 864e5);
-const ago = s => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 6e4)); return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 1440 ? `${plural(Math.round(m / 60), 'hour')} ago` : `${plural(Math.round(m / 1440), 'day')} ago`; };
+const stage = p => { const a = F.steps.filter(x => x.product === p && x.stage === 1); return pct(a.filter(x => x.status === 'done').length, a.length); };
+const cost = (key, d = today()) => { const a = F.costs.filter(c => c.key === key && c.from_date <= d); return a.length ? +a.at(-1).value : 0; };
+const bundle = b => { const calls = b.minutes / cost('call_minutes'); return b.minutes * (cost('brain_min') + cost('voice_min') + cost('ears_min')) + calls * cost('grade_call') + cost('number') + +b.channels + cost('server') * b.servers + cost('phonebox'); };
+const toEur = (u, n) => n * (u === '$' ? cost('usd_eur') : u === '£' ? cost('gbp_eur') : 1);
+const nextOn = d => { const [y, m, dd] = today().split('-').map(Number); return new Date(Date.UTC(y, m - 1 + (d < dd ? 1 : 0), d)).toISOString().slice(0, 10); };
+const claudeLeft = () => { const w = F.usage?.week; return !w ? null : w.resetsAt && Date.parse(w.resetsAt) < Date.now() ? 100 : Math.max(0, 100 - w.pct); };
 
 /* ---------- pages ---------- */
-const needCards = () => F.needs.map(n => `<section class="need ${esc(n.kind)}"><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<p class="s m" style="margin-top:6px">${esc(n.blocks)}</p>${n.kind === 'line_down' ? '' : `<div class="row"><button class="btn sea" data-done="${esc(n.id)}">Done</button><button class="btn plain" data-reply="${esc(n.title)}">Reply</button></div>`}</section>`).join('');
-const calm = () => `<div class="calm">${tick('done')}<span>Nothing needs you.</span></div>`;
-const lineTxt = () => F.line.up ? 'Maria is answering' : F.line.why === 'unknown' ? 'Line not checked yet' : 'Maria\u2019s line is down';
-const disc = (p, w, lk) => `<span class="disc"><svg class="ring" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="46"/><circle cx="52" cy="52" r="46" stroke-dasharray="289" stroke-dashoffset="289" data-off="${289 - 289 * w / 100}" ${w ? '' : 'style="visibility:hidden"'}/></svg><b>${I[p.icon] || I.box}</b>${lk ? `<span class="lk">${I.lock}</span>` : ''}</span>`;
-const chips = k => `<div class="seg narrow" style="margin:0 0 18px;display:flex">${[['money', 'This month'], ['cost', 'Per client'], ['credits', 'Credits']].map(x => `<a href="#${x[0]}" ${x[0] === k ? 'aria-current="page"' : ''}>${x[1]}</a>`).join('')}</div>`;
+// What needs him shows only when there is something.
+const needs = () => F.needs.map(n => `<section class="need ${esc(n.kind)}"><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<p class="s">${esc(n.blocks)}</p>${n.kind === 'line_down' ? '' : `<button class="btn" data-done="${esc(n.id)}">Done</button>`}</section>`).join('');
+const fill = (w, c) => `<i data-w="${w}" style="background:${c}"></i>`;
+const STAGES = ['Idea', 'Checked', 'Planned', 'Built', 'Done'], IDEA = { Idea: ['#fff0c7', '#6b4a00'], Checked: ['#fff0c7', '#6b4a00'], Planned: ['#d5f1f4', '#07565e'], Building: ['#e6e0ff', '#4a30ad'], Built: ['#dff5e4', '#1f6b2f'], Done: ['#dff5e4', '#1f6b2f'] };
 const page = {
   home() {
-    const p = now(), s = stage(p.id, 1), left = s.n - s.d, next = s.a.find(x => x.status === 'doing') || s.a.find(x => x.status === 'todo'), h = +CY({ hour: '2-digit', hour12: false }).format(new Date());
-    const mood = !F.line.up && F.line.why !== 'unknown' ? 'worry' : h < 7 ? 'sleep' : 'happy', xs = [0, 26, 40, 22, 2, 24, 38];
-    return `${needCards()}<div class="two"><div>
-<section class="hero" style="${paint(p.id)}"><div class="txt"><div class="cut"><p>Working on now</p><h1>${esc(p.name)}</h1><div class="big num">${s.w}%</div></div>${bar(s.w)}<p class="cut">${s.w === 100 ? 'Ready for a pilot' : `ready for a pilot, ${plural(left, 'thing')} left`}</p><a class="btn" href="#p-${p.id}">See what\u2019s left</a></div>${maria(mood)}</section>
-${next ? `<a class="nextup" href="#p-${p.id}" style="color:inherit;text-decoration:none">${tick(next.status)}<span><span class="s m">${next.status === 'doing' ? 'The team is on this' : 'Up next'}</span><br><b>${esc(next.title)}</b></span></a>` : ''}
-${F.needs.length ? '' : `<div class="box narrow" style="margin-top:14px">${calm()}</div>`}<div class="path" id="path"><svg class="road" aria-hidden="true"></svg>${F.products.map((q, i) => { const a = stage(q.id, 1), lk = locked(q); return `<a class="stop ${lk ? 'locked' : ''} ${q.id === p.id ? 'now' : ''}" href="#p-${q.id}" style="${lk ? '' : paint(q.id) + ';'}--x:${xs[i % 7]}">${disc(q, a.w, lk)}<span><h3>${esc(q.name)}</h3><span class="s m">${lk ? `Opens after ${esc(F.products[i - 1].name.toLowerCase())}${a.d ? `. ${a.d} of ${a.n} done already` : ''}` : a.w === 100 ? 'Ready for a pilot' : `${a.d} of ${a.n} done`}</span></span></a>`; }).join('')}</div></div>
-<aside class="rail">${F.needs.length ? '' : `<div class="box hide">${calm()}</div>`}
-<div class="box"><div class="calm">${tick(F.line.up ? 'done' : 'you')}<span>${lineTxt()}</span></div><p class="s m" style="margin-top:6px">${F.line.checked ? `${F.line.up ? `${F.line.ready} of ${F.line.copies} lines free to pick up. ` : esc(F.line.why) + '. '}Checked ${ago(F.line.checked)}.` : 'The first check comes in a minute.'}</p></div>
-<a class="box" href="#nights" style="color:inherit;text-decoration:none">${streakBox()}</a></aside></div>`;
-  },
-  product(id) {
-    const p = F.products.find(x => x.id === id); if (!p) return page.home();
-    const a = stage(id, 1), b = stage(id, 2), lk = locked(p), i = F.products.indexOf(p), left = a.a.filter(x => x.status !== 'done'), hist = F.progress.filter(g => g.product === id && g.stage === 1).slice(-12).reverse();
-    const chapters = arr => { const by = new Map(); arr.forEach(x => by.set(x.section, [...(by.get(x.section) || []), x])); return [...by].map(([t, l]) => { const d = l.filter(x => x.status === 'done').length, k = `${id}:${t}`; return `<details class="chap" data-k="${esc(k)}" ${(k in open ? open[k] : false) ? 'open' : ''}><summary><h3>${esc(t)}</h3><span class="m num s"><b>${d} of ${l.length}</b></span>${I.chev}${bar(pct(d, l.length), 'thin')}</summary>${l.map(step).join('')}</details>`; }).join(''); };
-    return `<div style="${paint(id)}"><div class="head">${disc(p, a.w, lk)}<div><h1>${esc(p.name)}</h1><p class="m">${esc(p.tagline)}</p></div></div>
-${lk ? `<div class="stale">${i ? `Locked until ${esc(F.products[i - 1].name.toLowerCase())} is ready for a pilot.` : ''} Nobody is working on it yet.</div>` : ''}${p.note ? `<p class="m" style="margin-bottom:18px">${esc(p.note)}</p>` : ''}
-<div class="stages"><div class="box"><h3>Ready for a pilot</h3><span class="big num">${a.w}%</span>${bar(a.w)}<span class="s m">${a.d} of ${a.n} done. ${a.n - a.d ? `${a.n - a.d} left` : 'Finished'}</span></div><div class="box ${b.d ? '' : 'off'}"><h3>Real client</h3><span class="big num">${b.w}%</span>${bar(b.w)}<span class="s m">Only a real client and real calls fill this one</span></div></div>
-<h2>${left.length ? 'What\u2019s left' : 'Nothing left here'}</h2><div class="legend"><span>${tick('doing')}Being worked on</span><span>${tick('todo')}Not started</span><span>${tick('you')}Yours, no rush</span></div>
-<div class="chap">${[...left].sort((x, y) => ['doing', 'todo', 'you'].indexOf(x.status) - ['doing', 'todo', 'you'].indexOf(y.status)).map((x, n) => step(x, n)).join('')}</div>
-<section class="sec"><h2>Everything, done and not done</h2><p class="m s">Tap a part to open it. Done only counts when it was tested or you said so.</p>${chapters(a.a)}</section>
-<section class="sec"><h2>Then, with a real client</h2>${chapters(b.a)}</section>
-<section class="sec"><h2>How the number has moved</h2><p class="m s">It can go down. That means the team found more work and added it.</p>${hist.map(g => `<div class="chg"><div class="f">${CY({ day: 'numeric', month: 'short' }).format(new Date(g.at))}</div><div><b class="num">${pct(g.done, g.total)}%</b> <span class="m">${g.done} of ${g.total}</span><br>${esc(g.what)}</div></div>`).join('')}</section></div>`;
-  },
-  nights() {
-    const n = F.nights; return `<h1>What the team did</h1><p class="m" style="margin-top:6px">One entry for each night they worked. A night only gets the flame if it moved something callers notice or your plan needs. Tidying their own tools doesn\u2019t count.</p><div class="box" style="margin:20px 0 10px;max-width:460px">${streakBox()}</div>
-${n.map(x => `<article class="night"><div class="d">${day(x.night, { day: 'numeric' })}<small>${day(x.night, { month: 'short' })}</small></div><div><span class="tag ${x.moved ? '' : 'no'}">${x.moved ? esc(x.moved_what) : 'Didn\u2019t move forward'}</span><p>${esc(x.done)}</p>${x.broken ? `<p class="m s">${esc(x.broken)}</p>` : ''}</div></article>`).join('')}`;
+    const w = stage('dental'), mood = !F.line.up && F.line.why !== 'unknown' ? 'worry' : 'happy';
+    return `${needs()}<div class="home"><section class="hero">${maria(mood)}<div class="t">Maria</div><h1>${w}%</h1><div class="r">ready for a pilot</div><div class="go"><div class="bar" role="img" aria-label="${w} percent">${fill(w, '#fff')}</div>${flag}</div></section>
+<section><h2>What Maria can do</h2><div class="skills">${K.skills.map(s => { const c = SKILL[s.id] || SKILL.inbox, p = s.product ? stage(s.product) : 0; return `<div class="skill" style="background:${c[0]};border-color:${c[1]}"><svg viewBox="0 0 52 54" aria-hidden="true">${c[4]}</svg><b>${esc(s.name)}</b>${s.product ? `<div class="bar" style="background:${c[2]}" role="img" aria-label="${p} percent">${fill(p, c[3])}</div>` : `<span style="color:${c[3]}">${esc(s.word)}</span>`}</div>`; }).join('')}</div></section>
+<section><h2>Team</h2><div class="card four">${['researcher', 'planner', 'builder', 'tester'].map(r => robot(r)).join('')}</div></section></div>`;
   },
   money() {
-    const b = bills(), tot = b.reduce((s, x) => s + toEur(x.unit, x.n), 0), wk = F.spend.length ? F.spend.at(-1).w : null, sp = F.spend.filter(x => x.w === wk).reduce((s, x) => s + toEur(x.unit, +x.s), 0);
-    const mon = (() => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); })(), cur = wk === mon ? sp : 0;
-    const next = b.filter(x => x.day).map(x => { const on = nextOn(x.day); let n = x.n, note = x.what; if (x.m.role === 'servers' && x.m.left != null) { n = Math.max(0, x.m.pending - x.m.left); note = `Both servers so far, after your ${amt(x.unit, x.m.left)} credit`; } if (x.m.role === 'phone' && x.m.left != null) note = +x.m.left >= x.n ? 'The money is already there' : `${amt(x.unit, x.m.left)} is there now`; return { ...x, on, n, note }; }).sort((p, q) => p.on < q.on ? -1 : 1);
-    const mx = Math.max(...b.map(x => toEur(x.unit, x.n)));
-    return `${needCards()}${chips('money')}<h1>This month</h1><p class="m" style="margin-top:6px">What Agentium costs you to keep running, before any client.</p><div style="margin:20px 0 6px"><span class="huge num">${eur(tot)}</span> <span class="m">a month in fixed bills</span></div>
-<div class="box" style="margin-top:14px">${b.sort((x, y) => toEur(y.unit, y.n) - toEur(x.unit, x.n)).map(x => `<div style="padding:9px 0"><div style="display:flex;justify-content:space-between;gap:12px"><span><b>${esc(x.name)}</b> <span class="m s">${esc(x.what)}</span></span><b class="num">${eur(toEur(x.unit, x.n))}</b></div><div style="--c:#ffc02e;margin-top:6px">${bar(Math.round(100 * toEur(x.unit, x.n) / mx), 'thin')}</div></div>`).join('')}</div>
-<div class="grid2"><div class="box"><h3>Calls and tests this week</h3><span class="huge num" style="font-size:40px">${eur(cur, 2)}</span><p class="s m" style="margin-top:6px">Of the ${eur(cost('team_week', today()))} a week you gave the team. Counted from every request, Monday to now.</p></div><div class="box"><h3>The team\u2019s plan</h3><span class="huge num" style="font-size:40px">${F.usage?.week?.pct ?? '?'}%</span><p class="s m" style="margin-top:6px">used this week.${F.usage?.week?.resetsAt ? ` Starts again ${CY({ weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(F.usage.week.resetsAt))}.` : ''}</p></div></div>
-<section class="sec"><h2>Coming up</h2><p class="m s">Nothing to do here. If one needs you, it shows at the top and pings your phone that day.</p>${next.map(x => `<div class="pay"><div class="d">${day(x.on, { day: 'numeric' })}<small>${day(x.on, { month: 'short' })}</small></div><div><b>${esc(x.name)}</b><div class="s m">${esc(x.note)}</div></div><b class="num">${amt(x.unit, x.n)}</b></div>`).join('')}</section>`;
+    const cr = F.money.filter(m => m.usage || (m.sub && m.left != null && !m.next_due)).map(m => { const w = Math.max(4, Math.min(100, Math.round(100 * m.left / (m.usage ? 20 : m.monthly)))); return `<div class="cell"><div class="batt" role="img" aria-label="${w} percent full">${`<i data-h="${w}" style="background:${w > 50 ? '#38b954' : w >= 20 ? '#ff9d2e' : '#ff5a4f'}"></i>`}</div><b>${esc(m.unit)}${num(m.left, 2)}</b><span>${esc(m.short)}</span></div>`; }).join('');
+    const cl = F.costs.find(c => c.key === 'claude_month'), bills = [...F.money.filter(m => +m.monthly).map(m => ({ name: m.short, sub: m.sub, color: m.color, unit: m.unit, n: +(m.next_due ?? m.monthly), on: nextOn(m.day) })).sort((a, b) => a.on < b.on ? -1 : 1), { name: cl.label, sub: 'the team', color: '#7a5af0', unit: '€', n: cost('claude_month') }];
+    return `<h1>Money</h1><div class="money"><div class="col"><section><h2>Credit left</h2><div class="card batts">${cr}</div></section>
+<section><div class="split"><h2>Bills</h2><b>${eur(bills.reduce((s, b) => s + toEur(b.unit, b.n), 0))} a month</b></div><div class="card bills">${bills.map(b => `<div class="bill"><i style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</i><div><b>${esc(b.name)}</b><span>${esc(b.sub)}</span></div><div class="n"><b>${esc(b.unit)}${num(b.n)}</b><span>${b.on ? day(b.on) : 'monthly'}</span></div></div>`).join('')}</div></section></div>
+<section class="col"><h2>Bundles, a month</h2><div class="bunds">${F.bundles.map(b => { const c = Math.round(bundle(b)), row = (t, w, col, n) => `<div class="row"><span>${t}</span><div>${fill(w, col)}</div><b>${eur(n)}</b></div>`; return `<div class="card bund"><div class="split"><h3>${esc(b.name)}</h3><em>you keep ${eur(b.price - c)}</em></div>${row('it costs', Math.round(100 * c / b.price), '#ff8175', c)}${row('you charge', 100, '#38b954', b.price)}</div>`; }).join('')}</div></section></div>`;
   },
-  cost() {
-    const t = today(), fut = [...new Set(F.costs.filter(c => c.from_date > t).map(c => c.from_date))].sort()[0], d = costDay && costDay === fut ? fut : t;
-    const call = x => cost('call_minutes', x) * (cost('brain_min', x) + cost('voice_min', x) + cost('ears_min', x)) + cost('grade_call', x);
-    const changes = F.costs.filter(c => F.costs.some(o => o.key === c.key && o.from_date < c.from_date)).sort((x, y) => x.from_date < y.from_date ? 1 : -1);
-    const before = s => { const q = new Date(s + 'T12:00:00Z'); q.setUTCDate(q.getUTCDate() - 1); return q.toISOString().slice(0, 10); };
-    return `${chips('cost')}<h1>Cost per client</h1><p class="m" style="margin-top:6px">What each bundle costs you if the client uses every minute they paid for. If they use less, you keep more.</p>
-${fut ? `<div class="seg" role="group" aria-label="Which prices"><button data-day="" aria-pressed="${d === t}">Today</button><button data-day="${fut}" aria-pressed="${d === fut}">From ${day(fut)}</button></div>` : ''}
-${F.bundles.map(b => { const r = bundle(b, d); return `<section class="bund"><div class="t"><h2>${esc(b.name)}</h2><span class="m s">${b.lines} callers at once, ${b.minutes.toLocaleString('en-GB')} minutes</span></div><div class="trio num"><div><b>${eur(b.price)}</b>they pay</div><div><b>${eur(r.total)}</b>it costs you</div><div><b style="color:var(--good)">${eur(r.keep)}</b>you keep</div></div><div class="stack" role="img" aria-label="${r.parts.map(p => `${p[0]} ${eur(p[1])}`).join(', ')}, you keep ${eur(r.keep)}">${r.parts.map(p => `<i style="width:${100 * p[1] / b.price}%;background:${p[2]}"></i>`).join('')}</div><div class="keyl">${r.parts.map(p => `<span><i style="background:${p[2]}"></i>${p[0]} <b class="num">${eur(p[1])}</b></span>`).join('')}</div><p class="s m" style="margin-top:10px">The price is ${r.times.toFixed(1)} times what it costs you.</p></section>`; }).join('')}
-<section class="sec"><h2>One average call</h2><p style="margin-top:6px">A call of ${cost('call_minutes', d)} minutes costs you <b>${(call(d) * 100).toFixed(1)} cents</b>, and ${Math.round(100 * cost('grade_call', d) / call(d))}% of that is grading it afterwards.</p></section>
-<section class="sec"><h2>What changed</h2>${changes.map(c => { const o = before(c.from_date), diff = F.bundles.map(b => `${esc(b.name)} ${bundle(b, c.from_date).total >= bundle(b, o).total ? '+' : '\u2212'}${eur(Math.abs(bundle(b, c.from_date).total - bundle(b, o).total))}`).join(', '); return `<div class="chg"><div class="f">${day(c.from_date)}</div><div><b>${esc(c.label)}: ${eur(cost(c.key, o), 3)} to ${eur(c.value, 3)} ${esc(c.unit.replace('€ ', ''))}</b><p class="m s">${esc(c.note)}. Your cost each month: ${diff}.</p></div></div>`; }).join('') || '<p class="m">No price has changed yet.</p>'}</section>
-<section class="sec"><details class="chap" data-k="costs:parts" ${open['costs:parts'] ? 'open' : ''}><summary><h3>Every price behind these sums</h3><span></span>${I.chev}</summary>${[...new Set(F.costs.map(c => c.key))].filter(k => !['claude_month', 'team_week'].includes(k)).map(k => { const c = F.costs.filter(x => x.key === k && x.from_date <= d).at(-1); return `<div class="st" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(c.label)}</b><span class="m s">${esc(c.note)}</span></span><span class="num">${c.unit.startsWith('€') ? '€' : ''}${+c.value} <span class="m s">${esc(c.unit.replace('€ ', ''))}</span></span></div>`; }).join('')}</details></section>`;
+  team() {
+    const c = claudeLeft();
+    return `<h1>Team</h1><div class="card crew">${robot('boss', 1)}<div class="six">${['researcher', 'planner', 'builder', 'tester', 'auditor', 'coach'].map(r => robot(r, 1)).join('')}</div></div>${c == null ? '' : `<section><h2>Claude left this week</h2><div class="card left"><div class="bar" role="img" aria-label="${c} percent">${fill(c, c > 30 ? '#38b954' : c > 10 ? '#ff9d2e' : '#ff5a4f')}</div><b>${c}%</b></div></section>`}`;
   },
-  credits() {
-    const a = F.money.filter(m => m.usage);
-    return `${needCards()}${chips('credits')}<h1>Credits</h1><p class="m" style="margin-top:6px">The accounts you top up by hand. You\u2019ll only hear about one on the day it has to be done.</p>${a.map(m => { const d = Math.floor((m.left - m.floor) / Math.max(m.per_day, .05)), w = Math.max(3, Math.min(100, Math.round(d / 60 * 100))); return `<section class="bund" style="--c:${d < 3 ? 'var(--badfill)' : d < 10 ? 'var(--warnfill)' : 'var(--goodfill)'}"><div class="t"><h2>${esc(m.label)}</h2><b class="num f" style="font-size:24px">${amt(m.unit, m.left)}</b></div><p class="m s" style="margin:2px 0 10px">${esc(m.purpose[0].toUpperCase() + m.purpose.slice(1))}</p>${bar(w)}<p class="s" style="margin-top:8px">${d > 60 ? 'More than two months' : `About ${plural(Math.max(0, d), 'day')}`} at this week\u2019s pace, tests included.</p></section>`; }).join('')}
-<section class="sec"><h2>The phone account</h2>${F.money.filter(m => m.role === 'phone').map(m => `<p style="margin-top:6px">${amt(m.unit, m.left)} in ${esc(m.label)}. ${esc(m.unit)}${m.monthly} goes out on ${day(nextOn(m.day))}. You\u2019ll get one ping the day before if the money isn\u2019t there.</p>`).join('')}</section>`;
+  ideas() {
+    return `<h1>Ideas</h1><div class="ideas">${K.ideas.map(x => { const c = IDEA[x.state] || IDEA.Idea; return `<a class="card idea" href="#idea-${esc(x.id)}">${x.pic}<b>${x.name}</b><em style="background:${c[0]};color:${c[1]}">${esc(x.state)}</em></a>`; }).join('')}</div>`;
   },
-  talk() {
-    const c = F.chat, wait = c.length && c.at(-1).who === 'nicolas'; let last = '';
-    return `<div class="talk"><h1>Talk to the team</h1><div class="msgs" id="msgs" aria-live="polite">${c.length ? c.map(m => { const d = CY({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(m.at)), h = d !== last ? `<div class="when">${d}</div>` : ''; last = d; return h + `<div class="msg ${m.who}">${esc(m.body)}</div>${m.who === 'nicolas' && m.status === 'sent' && m.id ? `<button class="unsend" data-unsend="${m.id}">Unsend</button>` : ''}`; }).join('') : `<div style="margin:auto;text-align:center;display:grid;gap:14px;justify-items:center"><div style="width:170px">${maria()}</div><p class="m">You never have to use this. It\u2019s here for when you want to ask something or change something without opening a chat.<br>${F.chat_live ? 'Someone answers in a minute or two.' : 'They read it when they start at 00:35, and answer here.'}</p><div class="asks">${['What are you doing tonight?', 'What\u2019s the biggest thing left?', 'Is anything broken?'].map(x => `<button class="btn plain" data-ask="${x}">${x}</button>`).join('')}</div></div>`}
-${wait ? `<div class="typing">${maria()}<span>${c.at(-1).status === 'reading' ? 'Reading it now' : !F.chat_live ? 'Sent. The team reads it when they start tonight, at 00:35.' : Date.now() - Date.parse(c.at(-1).at) > 9e5 ? 'Nobody free right now. The team reads it when they start tonight, at 00:35.' : 'Getting someone. It takes a minute or two.'}</span></div>` : ''}</div>
-<form class="say" id="say"><label for="txt" style="position:absolute;left:-9999px">Your message</label><textarea id="txt" rows="1" maxlength="4000" placeholder="Type to the team">${esc(draft)}</textarea><button class="btn sea" aria-label="Send" style="width:54px;padding:0;flex:none">${I.send.replace('<svg', '<svg width="26" height="26"')}</button></form></div>`;
+  idea(id) {
+    const x = K.ideas.find(i => i.id === id); if (!x) return page.ideas();
+    const n = x.state === 'Building' ? 3 : STAGES.indexOf(x.state), light = { green: '#38b954', amber: '#ffb01f', red: '#ff5a4f' };
+    return `<div class="back"><a href="#ideas" aria-label="Back to ideas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22313f" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg></a><h1>${x.name}</h1></div><div class="one"><div class="card big">${x.pic}<div class="steps">${STAGES.map((s, i) => `<div class="${i <= n ? 'y' : ''} ${i === n ? 'at' : ''}"><i></i><span>${i === 3 && x.state === 'Building' ? 'Building' : s}</span></div>`).join('')}</div></div>
+${x.light ? `<div class="card worth"><div><b>Worth it?</b>${light[x.light] ? '' : '<span>not checked yet</span>'}</div><div class="lights" role="img" aria-label="${light[x.light] ? esc(x.light) + ' light' : 'No light yet'}">${['red', 'amber', 'green'].map(k => `<i style="background:${x.light === k ? light[k] : '#55687a'}"></i>`).join('')}</div></div>` : ''}${x.facts?.length ? `<div class="card facts">${x.facts.map(f => `<div>${f.pic}<b>${f.text}</b></div>`).join('')}</div>` : ''}</div>`;
+  },
+  clients() {
+    const c = K.clients;
+    return `<div class="scene"><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${esc(c.alt)}">${c.scene.replace(/<rect width="390" height="844"[^>]*>(<\/rect>)?/, '').replace('<path d="M-20 590', '<path class="wide" d="M-2400 600q600-40 1200-10t1180 0q110-60 220-30t210-40q400-50 1000 0t1200 30v600H-2400Z" fill="#7fd694"/><path d="M-20 590').replace('<path d="M-20 650', '<path class="wide" d="M-2400 660q600-40 1200-10t1180 0q120-60 230-40t200-40q400-20 1000 20t1200 20v600H-2400Z" fill="#38b954"/><path d="M-20 650')}</svg></div><div class="head"><h1>${esc(c.big)}</h1><p>${esc(c.small)}</p></div><div id="quote" aria-live="polite">${quoteCard()}</div><button class="btn gold" data-quote>Get a quote</button>`;
   },
   settings() {
-    return `<h1>Settings</h1><section class="sec"><h2>Phone pings</h2><p style="margin:6px 0 10px">Only these four things can ever ping you. The list is locked, so nothing else gets through.</p><div class="box">${[['Maria\u2019s line is down', 'Any time, day or night'], ['A top-up has to happen today', 'With how much to add'], ['A decision of yours is blocking today\u2019s work', 'With what it blocks'], ['A test needs you on your phone', '']].map((x, i) => `<div class="kv"><span><b>${x[0]}</b>${x[1] ? `<br><span class="m s">${x[1]}</span>` : ''}</span></div>`).join('')}</div><div id="push" style="margin-top:16px"></div></section>
-<section class="sec"><h2>Put it on your phone</h2><p style="margin-top:6px">On your iPhone, open this page in Safari, tap the Share button, then Add to Home Screen. Open it from there, log in once, then come back here and turn on pings.</p></section>
-<section class="sec"><h2>Your login</h2>${F.ceo_ready ? `<div class="calm" style="margin:10px 0 16px">${tick('done')}<span>agentium-ceo, with your headquarters password</span></div>` : `<p style="margin:6px 0 12px">Type your headquarters password once, so agentium-ceo works here too. It stays on this device.</p><form id="link" style="display:grid;gap:12px;max-width:380px;margin-bottom:22px"><input type="text" name="username" autocomplete="username" value="agentium-ceo" hidden><label for="hqpass" style="font-weight:700">Headquarters password<input id="hqpass" type="password" autocomplete="current-password" required style="margin-top:6px"></label><button class="btn sea">Use agentium-ceo</button><p id="linkmsg" class="err" role="status"></p></form>`}<button class="btn plain" data-out>Log out</button></section>`;
+    return `<h1>Settings</h1><div class="sets"><div class="card"><h2>Pings</h2><div id="push"></div></div><div class="card"><h2>Login</h2>${F.ceo_ready ? `<div class="calm">${okTick}<span>agentium-ceo</span></div>` : `<form id="link"><input type="text" name="username" autocomplete="username" value="agentium-ceo" hidden><label for="hqpass">Headquarters password<input id="hqpass" type="password" autocomplete="current-password" required></label><button class="btn sea">Use agentium-ceo</button><p id="linkmsg" class="err" role="status"></p></form>`}<button class="btn plain" data-out>Log out</button></div></div>`;
   }
 };
-const step = (x, n) => `<div class="st" ${n === 0 ? 'style="border-top:0"' : ''}>${tick(x.status)}<div><b>${esc(x.title)}</b>${x.proof ? `<span class="m s">${esc(x.proof)}</span>` : ''}${x.count_goal ? `${bar(pct(x.count_now, x.count_goal), 'thin')}<span class="m s num">${x.count_now} of ${x.count_goal}</span>` : ''}</div></div>`;
-const streakBox = () => { const s = streak(), l = F.nights.slice(0, 7).reverse(); return `<div class="streak">${flame(s > 0)}<div><span class="big num">${s}</span><br><b>good ${s === 1 ? 'night' : 'nights'} in a row</b></div></div><div class="wk" role="img" aria-label="Last ${l.length} nights they worked, ${l.filter(x => x.moved).length} moved forward">${l.map(x => `<i class="${x.moved ? 'y' : ''}"></i>`).join('')}</div><p class="s m" style="margin-top:8px">The last ${l.length} nights the team worked</p>`; };
+const quoteCard = () => { if (!quote) return ''; const p = K.people.find(x => x.id === quote.who), [, , w, h] = p.box.split(' '); return `<div class="quote"><div><svg viewBox="${esc(p.box)}" style="aspect-ratio:${w}/${h}" role="img" aria-label="Cartoon of ${esc(p.name)}">${p.face}</svg><b>${esc(p.name)}</b></div><p>${esc(quote.text)}</p></div>`; };
+// Everyone comes once a round, and no quote comes back before all of theirs have shown.
+let round = []; const bags = {};
+function nextQuote() {
+  if (!round.length) { round = mix(K.people.map(p => p.id)); if (round[0] === quote?.who) round.push(round.shift()); }
+  const who = round.shift(); if (!bags[who]?.length) bags[who] = mix(K.people.find(p => p.id === who).quotes); quote = { who, text: bags[who].shift() };
+}
+let lines = []; const nextLine = () => { if (!lines.length) lines = mix(K.lines.filter(l => l !== say)); return lines.shift(); };
 
 /* ---------- frame ---------- */
-const NAV = { home: 'Home', nights: 'What the team did', money: 'This month', cost: 'Cost per client', credits: 'Credits', talk: 'Talk to the team', settings: 'Settings' };
-const here = () => { const h = location.hash.slice(1); return h.startsWith('p-') ? h : NAV[h] ? h : 'home'; };
-const link = (k, ic, t, x = '') => `<a class="nv ${here() === k ? 'on' : ''}" href="#${k}" ${here() === k ? 'aria-current="page"' : ''}>${ic}<span>${esc(t)}</span>${x}</a>`;
-const isOpen = k => !!open[k] || (k === 'money' && ['money', 'cost', 'credits'].includes(here()));
-const fold = (k, ic, t, kids) => `<button class="nv" data-fold="${k}" aria-expanded="${isOpen(k)}">${ic}<span>${t}</span>${I.chev}</button><div class="kids" ${isOpen(k) ? '' : 'hidden'}>${kids}</div>`;
+const NAV = { home: 'Home', money: 'Money', team: 'Team', ideas: 'Ideas', clients: 'Clients', settings: 'Settings' };
+const here = () => { const h = location.hash.slice(1); return NAV[h] || h.startsWith('idea-') ? h : 'home'; };
+const link = (k, h) => `<a href="#${k}" class="n-${k} ${h === k || (k === 'ideas' && h.startsWith('idea-')) ? 'on' : ''}" ${h === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 50 50" aria-hidden="true">${NAVPIC[k]}</svg><span>${NAV[k]}</span></a>`;
 function draw(keep) {
-  const h = here(), id = h.startsWith('p-') ? h.slice(2) : null, y = scrollY, unread = F.chat.filter(c => c.who === 'team' && c.id > +(mem.get('agentium-app-read') || 0)).length, badge = unread && h !== 'talk' ? `<span class="dot">${unread}</span>` : '', nd = F.needs.length ? `<span class="dot">${F.needs.length}</span>` : '';
-  const tab = (k, ic, t, on, b = '') => `<a href="#${k}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${ic}${t}${b}</a>`;
-  root.innerHTML = `<div class="top"><button data-menu aria-label="Open the menu">${I.menu}</button><a href="#nights" aria-label="${streak()} good nights in a row">${flame(streak() > 0)}${streak()}</a><a href="#home" style="font-size:15px">${tick(F.line.up ? 'done' : 'you').replace('class="tick', 'style="width:24px;height:24px" class="tick')}${F.line.up ? 'Line up' : F.line.why === 'unknown' ? 'Line?' : 'Line down'}</a></div><button class="scrim" data-menu aria-label="Close the menu"></button>
-<div class="frame"><nav class="side" aria-label="Pages"><div class="logo"><img src="icon-192.png" width="46" height="46" alt="">Agentium</div>${link('home', I.home, 'Home', nd)}
-${fold('products', I.box, 'Products', F.products.map(p => link('p-' + p.id, locked(p) ? I.lock : I[p.icon], p.name, `<span class="pc num">${stage(p.id, 1).w}%</span>`)).join(''))}
-${fold('money', I.coin, 'Money', link('money', I.cal, 'This month') + link('cost', I.user, 'Cost per client') + link('credits', I.tank, 'Credits'))}
-${link('nights', I.moon, 'What the team did')}${link('talk', I.chat, 'Talk to the team', badge)}<div class="foot">${link('settings', I.gear, 'Settings')}</div></nav>
-<main id="main">${stale ? `<div class="stale">No connection. This is from ${ago(F.now)}.</div>` : ''}${id ? page.product(id) : page[h]()}</main></div>
-<div class="tabs">${tab('home', I.home, 'Home', h === 'home', nd)}${tab('p-' + now().id, I.box, 'What\u2019s left', !!id)}${tab('money', I.coin, 'Money', ['money', 'cost', 'credits'].includes(h))}${tab('talk', I.chat, 'Talk', h === 'talk', badge)}</div>`;
-  document.title = (id ? F.products.find(p => p.id === id)?.name : NAV[h]) + ' · Agentium';
-  const fill = () => { root.querySelectorAll('.bar i').forEach(i => i.style.width = i.dataset.w + '%'); root.querySelectorAll('[data-off]').forEach(c => c.style.strokeDashoffset = c.dataset.off); };
-  if (keep) { root.querySelectorAll('.bar i,[data-off]').forEach(e => e.style.transition = 'none'); fill(); scrollTo(0, y); } else { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(fill)); }
-  if (h === 'talk') { const m = document.getElementById('msgs'); m.scrollTop = m.scrollHeight; const l = F.chat.filter(c => c.who === 'team').at(-1); if (l) mem.set('agentium-app-read', l.id); }
-  if (h === 'settings') pushBox(); road();
+  const h = here(), id = h.startsWith('idea-') ? h.slice(5) : null, y = scrollY;
+  document.body.classList.toggle('full', h === 'clients');
+  root.innerHTML = `${h === 'clients' ? '' : wall}<header><button data-menu aria-label="Menu">${burger}</button>${h === 'home' ? `<button class="cy" data-say aria-label="Say something to me">${K.cyprus}</button><div id="say" aria-live="polite">${say ? bubble() : ''}</div>` : ''}</header><button class="scrim" data-menu aria-label="Close the menu" tabindex="-1"></button><nav aria-label="Pages">${Object.keys(NAV).map(k => link(k, h)).join('')}</nav>
+<main class="p-${id ? 'idea' : h}">${stale ? `<div class="stale">No connection. This is from ${ago(F.now)}.</div>` : ''}${id ? page.idea(id) : page[h]()}</main>`;
+  document.title = NAV[h] ? `${NAV[h]} · Agentium` : 'Agentium';
+  const grow = () => { root.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'); root.querySelectorAll('[data-h]').forEach(i => i.style.height = i.dataset.h + '%'); };
+  if (keep) { root.querySelectorAll('[data-w],[data-h]').forEach(i => i.style.transition = 'none'); grow(); scrollTo(0, y); } else { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(grow)); }
+  if (h === 'settings') pushBox();
 }
-function road() {
-  const p = document.getElementById('path'); if (!p) return; const s = p.querySelector('.road'), b = p.getBoundingClientRect(), c = [...p.querySelectorAll('.disc')].map(d => { const r = d.getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2]; });
-  s.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`); s.innerHTML = `<path d="${c.map((q, i) => i ? `C${c[i - 1][0]} ${(c[i - 1][1] + q[1]) / 2} ${q[0]} ${(c[i - 1][1] + q[1]) / 2} ${q[0]} ${q[1]}` : `M${q[0]} ${q[1]}`).join('')}" fill="none" stroke="var(--track)" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 22"/>`;
-}
-addEventListener('resize', road); document.fonts?.ready.then(() => F && road());
-
-/* ---------- what's new since last time ---------- */
-function celebrate() {
-  const was = JSON.parse(mem.get('agentium-app-seen') || 'null'), cur = Object.fromEntries(F.steps.map(s => [s.id, s.status === 'done' ? 1 : 0])); mem.set('agentium-app-seen', JSON.stringify(cur)); if (!was) return;
-  const p = now(), fresh = F.steps.filter(s => s.status === 'done' && was[s.id] !== 1), added = F.steps.filter(s => !(s.id in was)), touched = fresh[0] || added[0]; if (!touched) return;
-  const pid = fresh.find(s => s.product === p.id) ? p.id : touched.product, prod = F.products.find(x => x.id === pid), a = stage(pid, 1), olds = a.a.filter(s => s.id in was), old = pct(olds.filter(s => was[s.id] === 1).length, olds.length);
-  const f = fresh.filter(s => s.product === pid), ad = added.filter(s => s.product === pid), up = f.length > 0, d = document.createElement('div'); d.className = 'cele'; d.style.cssText = paint(pid); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
-  d.innerHTML = `${up ? Array.from({ length: 34 }, (_, i) => `<i class="conf" style="left:${(i * 37) % 100}%;background:${['#ffc02e', '#ff6b5e', '#1cc3d3', '#7fcf5f', '#b19bff'][i % 5]};animation-delay:${(i % 9) * .13}s"></i>`).join('') : ''}<div class="in">${maria(up ? 'party' : 'happy')}<h1>${up ? (a.w === 100 ? `${esc(prod.name)} is ready for a pilot!` : `${plural(f.length, 'more thing')} done`) : `The team found ${plural(ad.length, 'more thing')} to do`}</h1><ul>${(up ? f : ad).slice(0, 4).map(s => `<li>${esc(s.title)}</li>`).join('')}${(up ? f : ad).length > 4 ? `<li class="m">and ${(up ? f : ad).length - 4} more</li>` : ''}</ul>${bar(a.w)}<p class="huge num">${a.w}%</p><p class="m">${esc(prod.name)} was at ${old}% last time you looked${up && ad.length ? `. They also found ${plural(ad.length, 'new thing')} to do` : ''}.</p><button class="btn sea">Continue</button></div>`;
-  document.body.append(d); const i = d.querySelector('.bar i'); i.style.transition = 'none'; i.style.width = old + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = a.w + '%'; }, 700);
-  const b = d.querySelector('button'); b.focus(); b.onclick = () => d.remove();
-}
+const bubble = () => `<button class="bubble" data-hide>${esc(say)}</button>`;
 
 /* ---------- pings ---------- */
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const ready = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 3000))]);
 async function pushBox(msg) {
   const el = document.getElementById('push'); if (!el) return;
   if (!canPush()) { el.innerHTML = '<p class="m">Pings work once the app is on your Home Screen and opened from there.</p>'; return; }
-  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription().catch(() => null);
+  const sub = await ready().then(r => r.pushManager.getSubscription()).catch(() => null);
   if (!document.contains(el)) return;
-  el.innerHTML = `${sub && Notification.permission === 'granted' ? `<div class="calm" style="margin-bottom:14px">${tick('done')}<span>Pings are on for this device</span></div><button class="btn plain" data-pushoff>Turn off here</button>` : '<button class="btn sea" data-pushon>Turn on pings on this device</button>'}${msg ? `<p class="err" style="margin-top:12px">${esc(msg)}</p>` : ''}`;
+  el.innerHTML = `${sub && Notification.permission === 'granted' ? `<div class="calm" style="margin-bottom:14px">${okTick}<span>Pings are on for this device</span></div><button class="btn plain" data-pushoff>Turn off here</button>` : '<button class="btn sea" data-pushon>Turn on pings on this device</button>'}${msg ? `<p class="err" style="margin-top:12px">${esc(msg)}</p>` : ''}`;
 }
 async function pushOn() {
   try {
     if (await Notification.requestPermission() !== 'granted') return pushBox('Your phone said no. Allow notifications for Agentium in your phone\u2019s Settings, then try again.');
     const k = F.push_key, raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), c => c.charCodeAt(0));
-    const s = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    const s = await (await ready()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
     const r = await rpc('app_push_save', { p_token: token, p_sub: s.toJSON(), p_device: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer' }); if (!r.ok) { await s.unsubscribe(); throw 0; } pushBox();
   } catch { pushBox('That didn\u2019t work. Try once more.'); }
 }
-async function pushOff() { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) { await rpc('app_push_off', { p_token: token, p_endpoint: s.endpoint }).catch(() => { }); await s.unsubscribe(); } pushBox(); }
+async function pushOff() { const s = await (await ready()).pushManager.getSubscription(); if (s) { await rpc('app_push_off', { p_token: token, p_endpoint: s.endpoint }).catch(() => { }); await s.unsubscribe(); } pushBox(); }
 
 /* ---------- agentium-ceo ---------- */
 // The same sum the headquarters gate does with the name and password. Only a fingerprint of the result leaves this device.
@@ -216,52 +165,41 @@ const autoLink = () => { if (F && !F.ceo_ready && !linking && mem.get('agentium-
 
 /* ---------- login and loading ---------- */
 function login(msg) {
-  document.body.classList.remove('menu'); F = null; document.title = 'Agentium';
-  root.innerHTML = `<div class="login"><form id="login">${maria()}<h1 style="text-align:center">Agentium</h1><label for="name">Name<input id="name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="agentium-ceo" required></label><label for="pass">Password<span style="position:relative;display:block"><input id="pass" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required style="padding-right:74px"><button type="button" data-show class="s" style="position:absolute;right:4px;top:4px;bottom:4px;border:0;background:none;padding:0 12px;font-weight:700;color:var(--sea)">Show</button></span></label>${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button class="btn sea">Log in</button><p class="s m" style="text-align:center">Same name and password as Agentium HQ. You only do this once on each device.</p></form></div>`;
+  document.body.classList.remove('menu', 'full'); F = K = say = quote = null; document.title = 'Agentium';
+  root.innerHTML = `${wall}<div class="login"><form id="login">${maria()}<h1>Agentium</h1><label for="name">Name<input id="name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="agentium-ceo" required></label><label for="pass">Password<span><input id="pass" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required><button type="button" data-show>Show</button></span></label>${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button class="btn sea">Log in</button><p class="s">Same name and password as Agentium HQ. You only do this once on each device.</p></form></div>`;
 }
 let busy = false;
+const wipe = () => [TK, LAST, PRIV].forEach(k => mem.set(k, null));
 async function load(first) {
   if (busy) return; busy = true;
   try {
     const r = await rpc('app_feed', { p_token: token });
-    if (!r.ok) { mem.set(TK, null); mem.set('agentium-app-last', null); if (token === mem.get(HQ)) mem.set(HQ, null); token = null; login(first ? '' : 'You were logged out. Log in again.'); return; }
-    mem.set(TK, token); stale = false; F = r; mem.set('agentium-app-last', JSON.stringify(r));
-    const sig = JSON.stringify({ ...r, now: 0, line: { ...r.line, checked: 0 }, money: r.money.map(m => [m.left, m.pending]) });
-    if (first || sig !== lastSig) { lastSig = sig; const t = document.activeElement?.id === 'txt'; draw(!first); if (t) focusTxt(); }
-    if (!asked) { asked = true; celebrate(); }
+    if (!r.ok) { wipe(); if (token === mem.get(HQ)) mem.set(HQ, null); token = null; login(first ? '' : 'You were logged out. Log in again.'); return; }
+    const have = K || JSON.parse(mem.get(PRIV) || 'null'); let c = have;
+    if (!have || have.v !== r.content_v) { const q = await rpc('app_content', { p_token: token }); if (!q.ok) throw new Error('net'); c = { ...q.content, v: r.content_v }; mem.set(PRIV, JSON.stringify(c)); }
+    mem.set(TK, token); const was = stale; stale = false; F = r; K = c; mem.set(LAST, JSON.stringify(r));
+    const sig = JSON.stringify([r.steps.map(s => s.status), r.needs, r.costs, r.bundles, r.money.map(m => [m.left, m.next_due, m.monthly]), r.usage?.week, r.line.up, r.line.why, r.awake?.role, r.content_v]);
+    if (first || was || sig !== lastSig) { lastSig = sig; draw(!first); }
     autoLink();
   } catch {
-    if (!F) { const c = mem.get('agentium-app-last'); if (c && token) { F = JSON.parse(c); stale = true; draw(); } else { login('No connection. Try again in a moment.'); } }
+    if (!F) { const f = JSON.parse(mem.get(LAST) || 'null'), c = JSON.parse(mem.get(PRIV) || 'null'); if (f && c && token) { F = f; K = c; stale = true; draw(); } else login('No connection. Try again in a moment.'); }
     else if (!stale) { stale = true; draw(true); }
   } finally { busy = false; }
 }
-const focusTxt = () => { const t = document.getElementById('txt'); if (t) { t.focus(); t.selectionStart = t.value.length; grow(t); } };
-const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(180, t.scrollHeight + 4) + 'px'; };
-async function send(text) {
-  text = text.trim(); if (!text) return; draft = '';
-  const tmp = { id: 0, at: new Date().toISOString(), who: 'nicolas', body: text, status: 'sent' }; F.chat.push(tmp); lastSig = ''; draw(true); focusTxt();
-  try { const r = await rpc('app_send', { p_token: token, p_text: text }); if (!r.ok) throw new Error(r.error); await load(); }
-  catch (e) { F.chat = F.chat.filter(c => c !== tmp); draft = text; draw(true); focusTxt(); const p = document.createElement('p'); p.className = 'err'; p.style.paddingTop = '8px'; p.textContent = e.message && !['net', 'Failed to fetch', 'login'].includes(e.message) ? e.message : 'It didn\u2019t send. Your message is still here, try again.'; document.getElementById('say').after(p); }
-}
 root.addEventListener('click', async e => {
-  const t = e.target.closest('a,button'); if (!t) return; const d = t.dataset;
+  const t = e.target.closest('a,button'); if (!t) { if (say && F) { say = null; const s = document.getElementById('say'); if (s) s.innerHTML = ''; } return; } const d = t.dataset;
   if ('show' in d) { const i = document.getElementById('pass'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; t.textContent = on ? 'Hide' : 'Show'; i.focus(); }
   else if ('menu' in d) document.body.classList.toggle('menu');
-  else if (d.fold) { open[d.fold] = t.getAttribute('aria-expanded') !== 'true'; mem.set('agentium-app-open', JSON.stringify(open)); t.setAttribute('aria-expanded', open[d.fold]); t.nextElementSibling.hidden = !open[d.fold]; }
-  else if ('day' in d) { costDay = d.day; draw(true); }
+  else if ('say' in d) { say = nextLine(); document.getElementById('say').innerHTML = bubble(); }
+  else if ('hide' in d) { say = null; document.getElementById('say').innerHTML = ''; }
+  else if ('quote' in d) { nextQuote(); document.getElementById('quote').innerHTML = quoteCard(); }
   else if (d.done) { t.disabled = true; await rpc('app_need_done', { p_token: token, p_id: d.done }).catch(() => { }); load(); }
-  else if (d.reply) { draft = `About "${d.reply}": `; location.hash = 'talk'; setTimeout(focusTxt, 50); }
-  else if (d.ask) { draft = d.ask; const x = document.getElementById('txt'); x.value = draft; focusTxt(); }   // fills the box, never sends by itself
-  else if (d.unsend) { t.disabled = true; const q = await rpc('app_unsend', { p_token: token, p_id: +d.unsend }).catch(() => ({})); lastSig = ''; await load(); if (!q.ok) { const p = document.createElement('p'); p.className = 'err'; p.textContent = 'Too late, they\u2019ve already read it.'; document.getElementById('say')?.after(p); } }
   else if ('pushon' in d) pushOn(); else if ('pushoff' in d) pushOff();
-  else if ('out' in d) { if (canPush()) await pushOff().catch(() => { }); rpc('hq_logout', { p_token: token }).catch(() => { }); [TK, HQ, 'agentium-app-last'].forEach(k => mem.set(k, null)); token = null; login(); }
+  else if ('out' in d) { if (canPush()) await pushOff().catch(() => { }); rpc('hq_logout', { p_token: token }).catch(() => { }); wipe(); mem.set(HQ, null); token = null; login(); }
   else if (t.matches('nav a')) document.body.classList.remove('menu');
 });
-root.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) { open[k] = e.target.open; mem.set('agentium-app-open', JSON.stringify(open)); } }, true);
-root.addEventListener('input', e => { if (e.target.id === 'txt') { draft = e.target.value; grow(e.target); } });
-root.addEventListener('keydown', e => { if (e.target.id === 'txt' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); send(e.target.value); } });
 root.addEventListener('submit', async e => {
-  e.preventDefault(); if (e.target.id === 'say') return send(document.getElementById('txt').value);
+  e.preventDefault();
   if (e.target.id === 'link') { const b = e.target.querySelector('button'), m = document.getElementById('linkmsg'); b.disabled = true; m.textContent = 'Checking'; const ok = await linkCeo(document.getElementById('hqpass').value).catch(() => false); b.disabled = false; if (ok) load(true); else m.textContent = 'That didn\u2019t open the headquarters. Try the password again.'; return; }
   const b = e.target.querySelector('.btn'), em = e.target.querySelector('#name').value.trim(), pw = e.target.querySelector('#pass').value; b.disabled = true; b.textContent = 'Logging in';
   try { let proof = null; if (em.toLowerCase() === 'agentium-ceo') { const c = await rpc('app_ceo_params', {}); if (c.salt) proof = await print(await stretch(pw, unhex(c.salt), c.iter)); }
@@ -269,9 +207,10 @@ root.addEventListener('submit', async e => {
     if (!r.ok && em.toLowerCase() === 'agentium-ceo') { const p = await linkCeo(pw).catch(() => false); if (p) r = await rpc('app_login', { p_user: em, p_proof: p, p_pass: pw }); else r.error = 'That password doesn\u2019t open Agentium HQ. Check it and try again.'; } if (!r.ok) { login(r.error); document.getElementById('name').value = em; document.getElementById('pass').value = pw; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('menu'); });
-addEventListener('hashchange', () => { document.body.classList.remove('menu'); if (F) { draw(); if (here() === 'talk') load(); } });
+addEventListener('hashchange', () => { document.body.classList.remove('menu'); say = quote = null; if (F) draw(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && token && F) load(); });
-let n = 0; setInterval(() => { n++; if (!document.hidden && token && F && ((here() === 'talk' && F.chat.at(-1)?.who === 'nicolas') || n % 10 === 0)) load(); }, 4000);
+setInterval(() => { if (!document.hidden && token && F) load(); }, 40000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+['agentium-app-seen', 'agentium-app-open', 'agentium-app-read'].forEach(k => mem.set(k, null));   // left over from the first version
 token ? load(true) : login();
 }
