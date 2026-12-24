@@ -56,9 +56,9 @@ section{display:flex;flex-direction:column;gap:8px}
 
 /* money */
 .money,.money .col{display:flex;flex-direction:column;gap:24px}.money section.col{gap:8px}
-.batts{padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.cell{display:flex;flex-direction:column;gap:14px;padding:12px 10px 14px;border-radius:18px;background:#f3f8fa}.cell.due{background:#ffe3df}.lv{display:flex;align-items:center;gap:12px}.cell b{display:block;font-size:21px;line-height:24px}.cell span{display:block;font-size:14px;line-height:18px;color:var(--mute)}.cell em{display:inline-block;font-size:14px;line-height:18px;border-radius:10px;padding:2px 9px;margin-top:5px;background:#d63a2f;color:#fff}
-.tu{display:flex;align-items:center;gap:10px}.tu .btn{position:relative;z-index:3;min-height:44px;padding:6px 14px;font-size:16px;border-radius:15px;white-space:nowrap}.cell .tu b{font-size:19px}.btn.red{background:#d63a2f;color:#fff;box-shadow:0 4px 0 #a3271e}.btn.red:active{box-shadow:none}.in .tu{justify-content:center}.in .tu .btn{font-size:18px;min-height:50px;padding:8px 24px}.in .tu b{font-size:24px}
+.batts{padding:18px 8px 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.pay{display:flex;flex-direction:column;gap:12px;padding:0 16px 20px}
+.cell{position:relative;display:flex;flex-direction:column;align-items:center}.cell b{font-size:21px;line-height:24px;margin-top:8px}.cell span{font-size:14px;line-height:16px;color:var(--mute);margin-top:8px}
+.tu{display:flex;align-items:center;justify-content:center;gap:12px}.btn.red{background:#d63a2f;color:#fff;box-shadow:0 4px 0 #a3271e}.btn.red:active{box-shadow:none}
 .acts{display:flex;gap:10px;margin-top:6px}
 .batt{position:relative;width:48px;height:88px;margin-top:8px;border:4px solid var(--ink);border-radius:13px;padding:4px;display:flex;align-items:flex-end}.batt::before{content:'';position:absolute;left:10px;top:-12px;width:20px;height:9px;border-radius:5px 5px 0 0;background:var(--ink)}.batt i{width:100%;height:0;border-radius:6px;transition:height 1s cubic-bezier(.3,1.25,.5,1)}
 .bills{padding:8px 16px}.bill{min-height:64px;display:flex;align-items:center;gap:12px}.bill>i{width:42px;height:42px;border-radius:14px;color:#fff;font:600 22px/42px Fredoka;text-align:center;flex:none}.bill>div{flex:1}.bill .n{flex:none;text-align:right}.bill b{display:block;font-size:19px;line-height:23px}.bill .n b{font-size:21px;line-height:24px}.bill span{font-size:14px;line-height:18px;color:var(--mute);display:block}
@@ -80,7 +80,8 @@ section{display:flex;flex-direction:column;gap:8px}
 /* things he can tap */
 .can{position:relative;transition:transform .1s}.can:active{transform:scale(.97)}.tap{position:absolute;inset:0;z-index:2;border:0;background:none;padding:0;border-radius:inherit;width:100%}
 .chev{width:10px!important;height:16px!important;flex:none;color:#93a4b1}.hero .chev{color:#063f45;margin-left:4px}
-.go2{min-height:70px;padding:10px 18px;display:flex;align-items:center;gap:14px}.go2 i{width:42px;height:42px;border-radius:50%;background:#ffc02e;color:#4a3200;font:700 24px/42px Fredoka;text-align:center;flex:none}.go2 b{flex:1;font-size:20px;line-height:24px}
+.go2{min-height:70px;padding:10px 18px;display:flex;align-items:center;gap:14px}.go2>i{width:42px;height:42px;border-radius:50%;background:#ffc02e;color:#4a3200;font:700 24px/42px Fredoka;text-align:center;flex:none}.go2 b{flex:1;font-size:20px;line-height:24px}
+.go2.red em{font:600 22px/26px Fredoka;color:#d63a2f}.go2.red>i{background:#d63a2f;color:#fff}.batt.mini{flex:none;width:30px;height:46px;margin:6px 6px 0;border-width:3px;border-radius:9px;padding:3px}.batt.mini::before{left:6px;top:-9px;width:12px;height:6px;border-radius:3px 3px 0 0}.batt.mini i{border-radius:3px;min-height:7px}
 .new{animation:come .22s ease-out}@keyframes come{from{opacity:0;transform:translateY(8px)}}
 #sheet{position:fixed;inset:0;z-index:30;pointer-events:none;visibility:hidden;transition:visibility 0s .28s}#sheet.up{visibility:visible;pointer-events:auto;transition:none}body.sheet{overflow:hidden}
 .dim{position:absolute;inset:0;width:100%;border:0;background:rgb(10 25 35/.5);opacity:0;transition:opacity .25s}.up .dim{opacity:1}
