@@ -47,7 +47,9 @@ const ROLES = {
   auditor: ['Auditor', 'double checks', '#38b954', '#26813b', '<path d="M12 3 20 6v6c0 5-4 8-8 10-4-2-8-5-8-10V6Z" fill="#fff"/><path d="m8.500 12 2.500 2.500 5-5" fill="none" stroke="#22313f" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>'],
   coach: ['Coach', 'learns', '#ff6bab', '#c93d7c', '<path d="M2 10 12 5l10 5-10 5Z" fill="#fff"/><path d="M6 13v4c3 3 9 3 12 0v-4" fill="none" stroke="#fff" stroke-width="2.400"/>']
 };
-const mine = () => F.steps.filter(x => x.product === 'dental' && x.stage === 1 && x.status === 'you');
+// Only what the team truly cannot do, and always with a button. The database holds the same rule.
+const mine = () => F.steps.filter(x => x.product === 'dental' && x.stage === 1 && x.status === 'you' && x.action_url);
+const act = (url, label, cls = 'sea') => /^(https:\/\/|tel:\+)/.test(url || '') ? `<a class="btn ${cls}" href="${esc(url)}"${url.startsWith('tel:') ? '' : ' target="_blank" rel="noopener"'}>${esc(label)}</a>` : '';
 const awake = r => { const w = F.awake?.role; return !!w && w !== 'asleep' && (w === r || r === 'boss'); };
 const robot = (r, does) => { const [name, job, c, d, ic] = ROLES[r], on = awake(r); return `<div class="bot can ${on ? 'on' : ''}">${tap('robot:' + r, name)}<svg viewBox="0 0 72 80" role="img" aria-label="${name}, ${on ? 'working' : 'asleep'}"><g ${on ? '' : 'opacity=".62"'}><path d="M32 18V9" stroke="${d}" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="8" r="4.500" fill="#ffc02e"/><rect x="6" y="19" width="52" height="42" rx="15" fill="${d}"/><rect x="6" y="16" width="52" height="42" rx="15" fill="${c}"/><rect x="12" y="25" width="40" height="25" rx="11" fill="#14163a"/>${on ? '<g class="eyes"><circle cx="24" cy="38" r="5" fill="#ffc02e"/><circle cx="40" cy="38" r="5" fill="#ffc02e"/></g>' : '<path d="M19 38q5 4 10 0M35 38q5 4 10 0" fill="none" stroke="#8fa3b3" stroke-width="3" stroke-linecap="round"/>'}</g>${on ? '<circle cx="58" cy="14" r="8" fill="#38b954" stroke="#fff" stroke-width="3"/>' : '<path class="z" d="M54 6h8l-8 9h8" fill="none" stroke="#7d8f9d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'}<g transform="translate(40 48)"><circle cx="14" cy="14" r="14" fill="#22313f" stroke="#fff" stroke-width="2"/><g transform="translate(4.500 4.500) scale(.8)">${ic}</g></g></svg><b>${name}</b>${does ? `<span>${job}</span>` : ''}</div>`; };
 // The mountain with the flag, behind every page. The hills run on to both sides, so a wide screen is filled too.
@@ -61,9 +63,12 @@ const toEur = (u, n) => n * (u === '$' ? cost('usd_eur') : u === '£' ? cost('gb
 const nextOn = d => { const [y, m, dd] = today().split('-').map(Number); return new Date(Date.UTC(y, m - 1 + (d < dd ? 1 : 0), d)).toISOString().slice(0, 10); };
 const claudeLeft = () => { const w = F.usage?.week; return !w ? null : w.resetsAt && Date.parse(w.resetsAt) < Date.now() ? 100 : Math.max(0, 100 - w.pct); };
 
+const full = m => Math.max(4, Math.min(100, Math.round(100 * m.left / (m.usage ? 20 : m.monthly))));
+const batt = (m, cls = '') => { const w = full(m); return `<div class="batt ${cls}" role="img" aria-label="${w} percent full"><i data-h="${w}" style="background:${m.due || w < 20 ? '#ff5a4f' : w > 50 ? '#38b954' : '#ff9d2e'}"></i></div>`; };
+
 /* ---------- pages ---------- */
 // What needs him shows only when there is something.
-const needs = () => F.needs.map(n => `<section class="need ${esc(n.kind)}"><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<p class="s">${esc(n.blocks)}</p>${n.kind === 'line_down' ? '' : `<button class="btn" data-done="${esc(n.id)}">Done</button>`}</section>`).join('');
+const needs = () => F.needs.map(n => `<section class="need ${esc(n.kind)}"><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}<p class="s">${esc(n.blocks)}</p>${n.kind === 'line_down' ? '' : `<div class="acts">${act(n.action_url, n.action_label)}<button class="btn" data-done="${esc(n.id)}">Done</button></div>`}</section>`).join('');
 const fill = (w, c) => `<i data-w="${w}" style="background:${c}"></i>`;
 const STAGES = ['Idea', 'Checked', 'Planned', 'Built', 'Done'], IDEA = { Idea: ['#fff0c7', '#6b4a00'], Checked: ['#fff0c7', '#6b4a00'], Planned: ['#d5f1f4', '#07565e'], Building: ['#e6e0ff', '#4a30ad'], Built: ['#dff5e4', '#1f6b2f'], Done: ['#dff5e4', '#1f6b2f'] };
 const page = {
@@ -74,7 +79,8 @@ const page = {
 ${mine().length ? `<section class="only"><div class="card go2 can">${tap('mine', 'Things only you can do')}<i>${mine().length}</i><b>${mine().length === 1 ? 'thing' : 'things'} only you can do</b>${chev}</div></section>` : ''}<section><h2>Team</h2><div class="card four">${['researcher', 'planner', 'builder', 'tester'].map(r => robot(r)).join('')}</div></section></div>`;
   },
   money() {
-    const cr = F.money.filter(m => m.usage || (m.sub && m.left != null && !m.next_due)).map(m => { const w = Math.max(4, Math.min(100, Math.round(100 * m.left / (m.usage ? 20 : m.monthly)))); return `<div class="cell can">${tap('credit:' + m.account, m.short + ' credit')}<div class="batt" role="img" aria-label="${w} percent full">${`<i data-h="${w}" style="background:${w > 50 ? '#38b954' : w >= 20 ? '#ff9d2e' : '#ff5a4f'}"></i>`}</div><b>${esc(m.unit)}${num(m.left, 2)}</b><span>${esc(m.short)}</span></div>`; }).join('');
+    // What is due today comes first and is red. The amount is the same one the ping and the team's message use.
+    const cr = F.money.filter(m => m.usage || (m.sub && m.left != null && !m.next_due)).sort((a, b) => !!b.due - !!a.due).map(m => `<div class="cell can ${m.due ? 'due' : ''}">${tap('credit:' + m.account, m.short + ' credit')}<div class="lv">${batt(m)}<div><b>${esc(m.unit)}${num(m.left, 2)}</b><span>${esc(m.short)}</span>${m.due ? '<em>today</em>' : ''}</div></div>${m.url && m.add ? `<div class="tu">${act(m.url, 'Top up', m.due ? 'red' : 'sea')}<b>+${esc(m.unit)}${num(m.add)}</b></div>` : ''}</div>`).join('');
     const cl = F.costs.find(c => c.key === 'claude_month'), bills = [...F.money.filter(m => +m.monthly).map(m => ({ key: m.account, name: m.short, sub: m.sub, color: m.color, unit: m.unit, n: +(m.next_due ?? m.monthly), on: nextOn(m.day) })).sort((a, b) => a.on < b.on ? -1 : 1), { key: 'claude', name: cl.label, sub: 'the team', color: '#7a5af0', unit: '€', n: cost('claude_month') }];
     return `<h1>Money</h1><div class="money"><div class="col"><section><h2>Credit left</h2><div class="card batts">${cr}</div></section>
 <section><div class="split"><h2>Bills</h2><b>${eur(bills.reduce((s, b) => s + toEur(b.unit, b.n), 0))} a month</b></div><div class="card bills">${bills.map(b => `<div class="bill can">${tap('bill:' + b.key, b.name)}<i style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</i><div><b>${esc(b.name)}</b><span>${esc(b.sub)}</span></div><div class="n"><b>${esc(b.unit)}${num(b.n)}</b><span>${b.on ? day(b.on) : 'monthly'}</span></div>${chev}</div>`).join('')}</div></section></div>
@@ -90,13 +96,12 @@ ${mine().length ? `<section class="only"><div class="card go2 can">${tap('mine',
   },
   clients() {
     const c = K.clients;
-    return `<div class="scene"><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${esc(c.alt)}">${c.scene.replace(/<rect width="390" height="844"[^>]*>(<\/rect>)?/, '').replace('<path d="M-20 590', '<path class="wide" d="M-2400 600q600-40 1200-10t1180 0q110-60 220-30t210-40q400-50 1000 0t1200 30v600H-2400Z" fill="#7fd694"/><path d="M-20 590').replace('<path d="M-20 650', '<path class="wide" d="M-2400 660q600-40 1200-10t1180 0q120-60 230-40t200-40q400-20 1000 20t1200 20v600H-2400Z" fill="#38b954"/><path d="M-20 650')}</svg></div><div class="head"><h1>${esc(c.big)}</h1><p>${esc(c.small)}</p></div><div id="quote" aria-live="polite">${quoteCard()}</div><div class="foot"><button class="btn gold" data-quote>Get a quote</button><div class="chips">${[['launch', 'What\u2019s left', K.launch.left[0].pic], ['market', 'Who needs her', K.market.rows[0].pic], ['rivals', 'Rivals', RIVAL], ['whatif', 'What if', WHATIF]].map(([k, t, p]) => `<button class="chip" data-open="${k}">${p}<b>${t}</b></button>`).join('')}</div></div>`;
+    return `<div class="scene"><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${esc(c.alt)}">${c.scene.replace(/<rect width="390" height="844"[^>]*>(<\/rect>)?/, '').replace('<path d="M-20 590', '<path class="wide" d="M-2400 600q600-40 1200-10t1180 0q110-60 220-30t210-40q400-50 1000 0t1200 30v600H-2400Z" fill="#7fd694"/><path d="M-20 590').replace('<path d="M-20 650', '<path class="wide" d="M-2400 660q600-40 1200-10t1180 0q120-60 230-40t200-40q400-20 1000 20t1200 20v600H-2400Z" fill="#38b954"/><path d="M-20 650')}</svg></div><div class="head"><h1>${esc(c.big)}</h1><p>${esc(c.small)}</p></div><div id="quote" aria-live="polite">${quoteCard()}</div><div class="foot"><button class="btn gold" data-quote>Get a quote</button><div class="chips">${[['market', 'Who needs her', K.market.rows[0].pic], ['whatif', 'What if', WHATIF]].map(([k, t, p]) => `<button class="chip" data-open="${k}">${p}<b>${t}</b></button>`).join('')}</div></div>`;
   },
   settings() {
     return `<h1>Settings</h1><div class="sets"><div class="card"><h2>Pings</h2><div id="push"></div></div><div class="card"><h2>Login</h2>${F.ceo_ready ? `<div class="calm">${okTick}<span>agentium-ceo</span></div>` : `<form id="link"><input type="text" name="username" autocomplete="username" value="agentium-ceo" hidden><label for="hqpass">Headquarters password<input id="hqpass" type="password" autocomplete="current-password" required></label><button class="btn sea">Use agentium-ceo</button><p id="linkmsg" class="err" role="status"></p></form>`}<button class="btn plain" data-out>Log out</button></div></div>`;
   }
 };
-const RIVAL = '<svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42" fill="#ffeae7"/><rect x="12" y="44" width="19" height="24" rx="4" fill="#c9d8df"/><rect x="32" y="32" width="20" height="36" rx="4" fill="#ffc02e"/><rect x="53" y="50" width="19" height="18" rx="4" fill="#ff8175"/><path d="M36 26V14l6 5 6-5v12Z" fill="#e59a00"/></svg>';
 const WHATIF = '<svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42" fill="#e2f7e7"/><ellipse cx="32" cy="62" rx="15" ry="7" fill="#e59a00"/><ellipse cx="32" cy="56" rx="15" ry="7" fill="#ffc02e"/><ellipse cx="32" cy="48" rx="15" ry="7" fill="#e59a00"/><ellipse cx="32" cy="42" rx="15" ry="7" fill="#ffc02e"/><path d="M58 64V28M47 38l11-12 11 12" fill="none" stroke="#2b9c45" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /* ---------- what opens when he taps ---------- */
@@ -115,11 +120,11 @@ const open = {
     const n = stage(id);
     return `${top(p.pic, p.name, p.what)}<div class="meter"><div class="bar">${fill(n, '#0fb5c4')}</div><b>${n}%</b></div>${call}${id === 'dental' ? facts([[num(F.calls), 'practice calls'], [num(F.booked), 'bookings made'], ['5', 'callers at once']]) : ''}${chapters(id, 1)}`;
   },
-  mine: () => `<div class="top"><h1>Only you can do these</h1></div>${mine().map(x => `<div class="card2"><b>${esc(x.title)}</b><p>${esc(x.proof || '')}</p>${x.id === 'd.cutin' ? `<a class="btn sea" href="tel:${esc(K.products.dental.call)}">Call Maria</a>` : ''}</div>`).join('')}`,
+  mine: () => `<div class="top"><h1>Only you can do these</h1></div>${mine().map(x => `<div class="card2"><b>${esc(x.title)}</b><p>${esc(x.proof || '')}</p>${act(x.action_url, x.action_label)}</div>`).join('')}`,
   robot(r) { const t = K.team[r], on = awake(r); return `<div class="top bigbot">${robot(r)}<em class="${on ? 'yes' : ''}">${on ? 'Working now' : 'Asleep'}</em><p>${esc(t[0])}</p></div><p class="note">${esc(t[1])}</p>${r === 'boss' ? `<h2>How a night goes</h2><div class="flow">${['planner', 'builder', 'tester', 'coach'].map(x => robot(x, 1)).join(chev)}</div>` : ''}`; },
   credit(k) {
-    const m = F.money.find(x => x.account === k); if (!m) return ''; const u = +F.used?.[k] || 0, w = Math.max(4, Math.min(100, Math.round(100 * m.left / (m.usage ? 20 : m.monthly)))), days = u > 0 ? Math.floor(m.left / (u / 14)) : 0;
-    return `<div class="top"><div class="batt huge"><i data-h="${w}" style="background:${w > 50 ? '#38b954' : w >= 20 ? '#ff9d2e' : '#ff5a4f'}"></i></div><h1>${esc(m.short)}</h1><p>${esc(K.accounts[k] || '')}</p></div>${facts([[esc(m.unit) + num(m.left, 2), 'left'], ...(m.usage ? [[esc(m.unit) + num(u, 2), 'used in two weeks'], ...(days ? [[days > 60 ? '2 months' : days + ' days', days > 60 ? 'or more, at this pace' : 'at this pace']] : [])] : [[esc(m.unit) + num(m.next_due ?? m.monthly), 'next bill, ' + day(nextOn(m.day))]])])}`;
+    const m = F.money.find(x => x.account === k); if (!m) return ''; const u = +F.used?.[k] || 0, days = u > 0 ? Math.floor(m.left / (u / 14)) : 0;
+    return `<div class="top">${batt(m, 'huge')}<h1>${esc(m.short)}</h1><p>${esc(K.accounts[k] || '')}</p></div>${m.url && m.add ? `<div class="tu">${act(m.url, 'Top up', m.due ? 'red' : 'sea')}<b>+${esc(m.unit)}${num(m.add)}</b></div>${m.due && m.blocks ? `<p class="note">${esc(m.blocks)}</p>` : ''}${m.card_pays ? `<p class="note">With VAT your card pays ${esc(m.unit)}${num(m.card_pays, 2)}.</p>` : ''}${m.account_name ? `<p class="note">Check it says ${esc(m.account_name)} there before you pay.</p>` : ''}` : ''}${facts([[esc(m.unit) + num(m.left, 2), 'left'], ...(m.usage ? [[esc(m.unit) + num(u, 2), 'used in two weeks'], ...(days ? [[days > 60 ? '2 months' : days + ' days', days > 60 ? 'or more, at this pace' : 'at this pace']] : [])] : [[esc(m.unit) + num(m.next_due ?? m.monthly), 'next bill, ' + day(nextOn(m.day))]])])}`;
   },
   bill(k) {
     const m = F.money.find(x => x.account === k), cl = F.costs.find(c => c.key === 'claude_month');
@@ -137,9 +142,7 @@ const open = {
     const n = x.state === 'Building' ? 3 : STAGES.indexOf(x.state), light = { green: '#38b954', amber: '#ffb01f', red: '#ff5a4f' };
     return `${top(x.pic, x.name, x.what)}<div class="steps">${STAGES.map((s, i) => `<div class="${i <= n ? 'y' : ''} ${i === n ? 'at' : ''}"><i></i><span>${i === 3 && x.state === 'Building' ? 'Building' : s}</span></div>`).join('')}</div>${x.next ? `<div class="card2 next"><em>${n === 4 ? 'Now' : 'Next'}</em><p>${esc(x.next)}</p></div>` : ''}${x.facts?.length ? `<div class="facts">${x.facts.map(f => `<div>${f.pic}<b>${f.text}</b></div>`).join('')}</div>` : ''}${x.light ? `<div class="worth"><div><b>Worth it?</b>${light[x.light] ? '' : '<span>not checked yet</span>'}</div><div class="lights" role="img" aria-label="${light[x.light] ? esc(x.light) + ' light' : 'No light yet'}">${['red', 'amber', 'green'].map(k => `<i style="background:${x.light === k ? light[k] : '#55687a'}"></i>`).join('')}</div></div>` : ''}`;
   },
-  launch: () => `<div class="top"><h1>To your first client</h1></div><h2>Left</h2>${K.launch.left.map(x => row(x.pic, x.t, '', x.p ? `<strong>${stage(x.p)}%</strong>` : '<i class="mk"></i>')).join('')}<h2>Ready</h2>${K.launch.have.map(x => row(x.pic, x.t, '', okTick)).join('')}<h2>Then, with them</h2>${chapters('dental', 2)}`,
   market: () => `<div class="top"><h1>They all have a phone</h1></div>${K.market.rows.map(r => `<div class="mk3">${r.pic}<b>${num(r.n)}</b><span>${esc(r.t)}</span></div>`).join('')}<p class="note">${esc(K.market.note)}</p>`,
-  rivals() { const hi = Math.max(...K.rivals.rows.map(r => r[2])); return `<div class="top"><h1>Rivals</h1><p>What one minute costs the client</p></div><div class="parts">${K.rivals.rows.map(([n, from, m], i) => `<div class="${i ? '' : 'us'}"><span>${esc(n)} <small>from ${eur(from)}</small></span><b>${Math.round(m * 100)}c</b><div class="bar">${fill(Math.round(100 * m / hi), i ? '#c3cfd7' : '#38b954')}</div></div>`).join('')}</div><div class="card2"><b>A receptionist costs ${eur(K.rivals.person)} a month</b><p>One call at a time, office hours only.</p></div>${K.rivals.lines.map(l => `<p class="note">${esc(l)}</p>`).join('')}<p class="note s">${esc(K.rivals.note)}</p>`; },
   whatif: () => `<div class="top"><h1>What if</h1></div><div class="picks">${F.bundles.map(b => `<button data-plan="${esc(b.name)}" aria-pressed="${b.name === (plan || F.bundles[0].name)}">${esc(b.name)}</button>`).join('')}</div><div id="sum">${sum()}</div><input id="many" type="range" min="1" max="200" value="${many}" aria-label="How many clients"><p class="note">After what Maria costs. Before Claude, ads and tax.</p>`
 };
 const sum = () => { const b = F.bundles.find(x => x.name === plan) || F.bundles[0], keep = (b.price - bundle(b)) * many; return `<p><b>${many}</b> ${many === 1 ? 'client' : 'clients'}</p><h1>${eur(keep)}</h1><p>a month, yours</p><p class="s">${eur(keep * 12)} a year</p>`; };
@@ -154,7 +157,7 @@ function show(k, keep) {
   document.body.classList.add('sheet'); root.inert = true; box.querySelector('.panel').focus({ preventScroll: true }); requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('up'); grown(box); }));
 }
 function close() { if (!sheet) return; sheet = null; root.inert = false; document.body.classList.remove('sheet'); box.classList.remove('up'); const p = box.querySelector('.panel'); p.style.transform = ''; setTimeout(() => { if (!sheet) box.innerHTML = ''; }, 280); from?.isConnected && from.focus({ preventScroll: true }); }
-const quoteCard = () => { if (!quote) return ''; const p = K.people.find(x => x.id === quote.who), [, , w, h] = p.box.split(' '); return `<div class="quote"><div><svg viewBox="${esc(p.box)}" style="aspect-ratio:${w}/${h}" role="img" aria-label="Cartoon of ${esc(p.name)}">${p.face}</svg><b>${esc(p.name)}</b></div><p>${esc(quote.text)}</p></div>`; };
+const quoteCard = () => { if (!quote) return ''; const p = K.people.find(x => x.id === quote.who), [, , w, h] = p.box.split(' '); return `<div class="quote"><div><svg viewBox="${esc(p.box)}" style="aspect-ratio:${w}/${h}" role="img" aria-label="Cartoon of ${esc(p.name)}">${p.face}</svg><b>${esc(p.name)}</b><button class="btn gold nextq" data-quote>Next</button></div><p>${esc(quote.text)}</p></div>`; };
 // Everyone comes once a round, and no quote comes back before all of theirs have shown.
 let round = []; const bags = {};
 function nextQuote() {
@@ -238,11 +241,11 @@ async function load(first) {
     const have = K || JSON.parse(mem.get(PRIV) || 'null'); let c = have;
     if (!have || have.v !== r.content_v) { const q = await rpc('app_content', { p_token: token }); if (!q.ok) throw new Error('net'); c = { ...q.content, v: r.content_v }; mem.set(PRIV, JSON.stringify(c)); }
     mem.set(TK, token); const was = stale; stale = false; F = r; K = c; mem.set(LAST, JSON.stringify(r));
-    const sig = JSON.stringify([r.steps.map(s => s.status), r.needs, r.costs, r.bundles, r.money.map(m => [m.left, m.next_due, m.monthly]), r.usage?.week, r.line.up, r.line.why, r.awake?.role, r.content_v, r.calls, r.used]);
+    const sig = JSON.stringify([r.steps.map(s => s.status), r.needs, r.costs, r.bundles, r.money.map(m => [m.left, m.next_due, m.monthly, m.due, m.add]), r.usage?.week, r.line.up, r.line.why, r.awake?.role, r.content_v, r.calls, r.used]);
     if (first || was || sig !== lastSig) { lastSig = sig; draw(!first); }
     autoLink();
   } catch {
-    if (!F) { const f = JSON.parse(mem.get(LAST) || 'null'), c = JSON.parse(mem.get(PRIV) || 'null'); if (f && c?.launch && token) { F = f; K = c; stale = true; draw(); } else login('No connection. Try again in a moment.'); }
+    if (!F) { const f = JSON.parse(mem.get(LAST) || 'null'), c = JSON.parse(mem.get(PRIV) || 'null'); if (f && c?.market && token) { F = f; K = c; stale = true; draw(); } else login('No connection. Try again in a moment.'); }
     else if (!stale) { stale = true; draw(true); }
   } finally { busy = false; }
 }
@@ -256,7 +259,7 @@ document.addEventListener('click', async e => {
   else if ('menu' in d) document.body.classList.toggle('menu');
   else if ('say' in d) { say = nextLine(); document.getElementById('say').innerHTML = bubble(); }
   else if ('hide' in d) { say = null; document.getElementById('say').innerHTML = ''; }
-  else if ('quote' in d) { nextQuote(); document.getElementById('quote').innerHTML = quoteCard(); }
+  else if ('quote' in d) { const more = t.matches('.nextq'), q = document.getElementById('quote'); nextQuote(); q.innerHTML = quoteCard(); if (more) { q.firstChild.classList.add('swap'); q.querySelector('.nextq').focus({ preventScroll: true }); } }
   else if (d.done) { t.disabled = true; await rpc('app_need_done', { p_token: token, p_id: d.done }).catch(() => { }); load(); }
   else if ('pushon' in d) pushOn(); else if ('pushoff' in d) pushOff();
   else if ('out' in d) { if (canPush()) await pushOff().catch(() => { }); rpc('hq_logout', { p_token: token }).catch(() => { }); wipe(); mem.set(HQ, null); token = null; login(); }
