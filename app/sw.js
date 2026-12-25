@@ -1,5 +1,5 @@
 // Network first, so a new version shows the next time the app opens; the cache is only for when there is no signal.
-const C = 'agentium-app-9', FILES = ['./', 'app.css', 'app.js', 'fonts/fredoka.woff2', 'fonts/figtree.woff2', 'icon-192.png', 'robot-happy.webp', 'robot-worry.webp'];
+const C = 'agentium-app-11', FILES = ['./', 'app.css', 'app.js', 'fonts/fredoka.woff2', 'fonts/figtree.woff2', 'icon-192.png', 'robot-happy.webp', 'robot-worry.webp'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('agentium-app-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
