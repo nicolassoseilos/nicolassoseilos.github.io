@@ -1,7 +1,16 @@
 'use strict';
 {
 const API = 'https://dlxplhhsjmwilgwwjryx.supabase.co/rest/v1/rpc/', PUB = 'sb_publishable_7G5H8UEOUuRb0Q4rZnebeA_zyBidQeW';
-const root = document.getElementById('app');
+const root = document.getElementById('app'), pageBox = document.getElementById('page');
+// iPhones don't let a web app stay upright, so when the phone lies on its side the app turns itself back (app.css, "upright").
+const SIDE = matchMedia('(orientation:landscape) and (min-width:560px) and (max-height:500px) and (pointer:coarse)');
+const turned = () => !SIDE.matches ? 0 : (window.orientation ?? screen.orientation?.angle) === 90 ? 1 : -1;
+const at = t => { const s = turned(); return s === 1 ? { x: innerHeight - t.clientY, y: t.clientX } : s ? { x: t.clientY, y: innerWidth - t.clientX } : { x: t.clientX, y: t.clientY }; };
+const scroller = () => SIDE.matches ? pageBox : window, down = () => SIDE.matches ? pageBox.scrollTop : scrollY;
+let lastY = 0;
+const turn = () => { const y = lastY; document.documentElement.classList.toggle('other', turned() === -1); scroller().scrollTo(0, y); requestAnimationFrame(() => scroller().scrollTo(0, y)); };
+addEventListener('scroll', () => { if (!SIDE.matches) lastY = scrollY; }, { passive: true }); pageBox.addEventListener('scroll', () => { if (SIDE.matches) lastY = pageBox.scrollTop; }, { passive: true });
+SIDE.addEventListener('change', turn); addEventListener('orientationchange', turn); turn();
 const mem = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
 const TK = 'agentium-app-token', HQ = 'agentium-hq-feed-token', LAST = 'agentium-app-last', PRIV = 'agentium-app-content';
 // F: the numbers, asked for again and again. K: the pictures and words that only show after login, asked for when they change.
@@ -124,7 +133,7 @@ const open = {
     const n = stage(id);
     return `${top(p.pic, p.name, p.what)}<div class="meter"><div class="bar">${fill(n, '#0fb5c4')}</div><b>${n}%</b></div>${call}${id === 'dental' ? facts([[num(F.calls), 'practice calls'], [num(F.booked), 'bookings made'], ['5', 'callers at once']]) : ''}${chapters(id, 1)}`;
   },
-  mine: () => `<div class="top"><h1>Only you can do these</h1></div>${mine().map(x => `<div class="card2"><b>${esc(x.title)}</b><p>${esc(x.proof || '')}</p>${act(x.action_url, x.action_label)}</div>`).join('')}`,
+  mine: () => `<div class="top"><h1>Only you can do these</h1></div>${mine().map(x => `<div class="card2"><b>${esc(x.title)}</b><p>${esc(x.proof || '')}</p><div class="two">${act(x.action_url, x.action_label)}<button class="btn plain" data-stepdone="${esc(x.id)}">Done</button></div></div>`).join('')}`,
   robot(r) { const t = K.team[r], on = awake(r); return `<div class="top bigbot">${robot(r)}<em class="${on ? 'yes' : ''}">${on ? 'Working now' : 'Asleep'}</em><p>${esc(t[0])}</p></div><p class="note">${esc(t[1])}</p>${r === 'boss' ? `<h2>How a shift goes</h2><div class="flow">${['planner', 'builder', 'tester', 'coach'].map(x => robot(x, 1)).join(chev)}</div>` : ''}`; },
   need(id) { const n = F.needs.find(x => String(x.id) === id); return n ? `<div class="top"><h1>${esc(n.title)}</h1><p>${esc(n.body || '')}</p></div><div class="tu">${act(n.action_url, n.action_label)}${doneBtn(n)}</div><p class="note">${esc(n.blocks)}</p>` : ''; },
   credit(k) {
@@ -175,16 +184,16 @@ let lines = []; const nextLine = () => { if (!lines.length) lines = mix(K.lines.
 const NAV = { home: 'Home', money: 'Money', team: 'Team', ideas: 'Ideas', clients: 'Clients', settings: 'Settings' };
 // Pages change without leaving a trail behind, so a swipe from the edge has nothing to go back to.
 const here = () => { const h = location.hash.slice(1); return NAV[h] ? h : 'home'; };
-const go = k => { document.body.classList.remove('menu'); if (k === here()) { scrollTo({ top: 0, behavior: 'smooth' }); return; } say = quote = null; close(); history.replaceState(null, '', '#' + k); draw(); };
+const go = k => { document.body.classList.remove('menu'); if (k === here()) { scroller().scrollTo({ top: 0, behavior: 'smooth' }); return; } say = quote = null; close(); history.replaceState(null, '', '#' + k); draw(); };
 const link = (k, h) => `<a href="#${k}" class="n-${k} ${h === k ? 'on' : ''}" ${h === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 50 50" aria-hidden="true">${NAVPIC[k]}</svg><span>${NAV[k]}</span></a>`;
 function draw(keep) {
-  const h = here(), y = scrollY;
+  const h = here(), y = down();
   document.body.classList.toggle('full', h === 'clients');
   root.innerHTML = `${h === 'clients' ? '' : wall}<header><button data-menu aria-label="Menu">${burger}</button>${h === 'home' ? `<button class="cy" data-say aria-label="Say something to me">${K.cyprus}</button><div id="say" aria-live="polite">${say ? bubble() : ''}</div>` : ''}</header><button class="scrim" data-menu aria-label="Close the menu" tabindex="-1"></button><nav aria-label="Pages">${Object.keys(NAV).map(k => link(k, h)).join('')}</nav>
 <main class="p-${h} ${keep ? '' : 'new'}">${stale ? `<div class="stale">No connection. This is from ${ago(F.now)}.</div>` : ''}${page[h]()}</main>`;
   document.title = NAV[h] ? `${NAV[h]} · Agentium` : 'Agentium';
   const grow = () => { root.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'); root.querySelectorAll('[data-h]').forEach(i => i.style.height = i.dataset.h + '%'); };
-  if (keep) { root.querySelectorAll('[data-w],[data-h]').forEach(i => i.style.transition = 'none'); grow(); scrollTo(0, y); } else { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(grow)); }
+  if (keep) { root.querySelectorAll('[data-w],[data-h]').forEach(i => i.style.transition = 'none'); grow(); scroller().scrollTo(0, y); } else { scroller().scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(grow)); }
   if (h === 'settings') pushBox();
   if (keep && sheet) show(sheet, true);
 }
@@ -266,6 +275,11 @@ document.addEventListener('click', async e => {
   else if ('hide' in d) { say = null; document.getElementById('say').innerHTML = ''; }
   else if ('quote' in d) { const more = t.matches('.nextq'), q = document.getElementById('quote'); nextQuote(); q.innerHTML = quoteCard(); if (more) { q.firstChild.classList.add('swap'); q.querySelector('.nextq').focus({ preventScroll: true }); } }
   else if (d.done) { t.disabled = true; await rpc('app_need_done', { p_token: token, p_id: d.done }).catch(() => { }); load(); }
+  else if (d.stepdone) {
+    t.disabled = true; const r = await rpc('app_step_done', { p_token: token, p_id: d.stepdone }).catch(() => null);
+    if (!r?.ok) { t.disabled = false; t.textContent = 'Try again'; load(); return; }
+    const x = F.steps.find(s => s.id === d.stepdone); if (x) x.status = 'done'; if (!mine().length) close(); draw(true); load();
+  }
   else if ('pushon' in d) pushOn(); else if ('pushoff' in d) pushOff();
   else if ('out' in d) { if (canPush()) await pushOff().catch(() => { }); rpc('hq_logout', { p_token: token }).catch(() => { }); wipe(); mem.set(HQ, null); token = null; login(); }
   else if (t.matches('nav a')) document.body.classList.remove('menu');
@@ -285,13 +299,13 @@ navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'home
 // Fingers: from the left edge the menu comes out, left closes it, and down closes a sheet.
 let g = null;
 document.addEventListener('touchstart', e => {
-  g = null; if (e.touches.length > 1 || !F) return; const t = e.touches[0], menu = document.body.classList.contains('menu'), nav = root.querySelector('nav'), panel = box.querySelector('.panel');
-  if (sheet) { if (panel.contains(e.target) && !e.target.closest('input') && (e.target.closest('.grab') || box.querySelector('.in').scrollTop <= 0)) g = { k: 'sheet', el: panel }; else if (t.clientX < 28) g = { k: 'none' }; }
-  else if (innerWidth < 1000 && menu) g = { k: 'shut', el: nav, w: nav.offsetWidth }; else if (innerWidth < 1000 && t.clientX < 28) g = { k: 'menu', el: nav, w: nav.offsetWidth };
-  if (g) { g.x = t.clientX; g.y = t.clientY; g.at = Date.now(); g.d = 0; if (t.clientX < 28 && e.cancelable && !e.target.closest('a,button,input')) e.preventDefault(); }
+  g = null; if (e.touches.length > 1 || !F) return; const t = at(e.touches[0]), menu = document.body.classList.contains('menu'), nav = root.querySelector('nav'), panel = box.querySelector('.panel');
+  if (sheet) { if (panel.contains(e.target) && !e.target.closest('input') && (e.target.closest('.grab') || box.querySelector('.in').scrollTop <= 0)) g = { k: 'sheet', el: panel }; else if (t.x < 28) g = { k: 'none' }; }
+  else if (innerWidth < 1000 && menu) g = { k: 'shut', el: nav, w: nav.offsetWidth }; else if (innerWidth < 1000 && t.x < 28) g = { k: 'menu', el: nav, w: nav.offsetWidth };
+  if (g) { g.x = t.x; g.y = t.y; g.at = Date.now(); g.d = 0; if (t.x < 28 && e.cancelable && !e.target.closest('a,button,input')) e.preventDefault(); }
 }, { passive: false });
 document.addEventListener('touchmove', e => {
-  if (!g) return; const t = e.touches[0], x = t.clientX - g.x, y = t.clientY - g.y;
+  if (!g) return; const t = at(e.touches[0]), x = t.x - g.x, y = t.y - g.y;
   if (!g.on) { if (Math.hypot(x, y) < 8) return; const side = Math.abs(x) > Math.abs(y); if (g.k === 'none' ? !side : g.k === 'sheet' ? side || y < 0 : !side) { g = null; return; } g.on = true; if (g.el) g.el.style.transition = 'none'; }
   if (e.cancelable) e.preventDefault(); if (g.k === 'none') return;
   if (g.k === 'sheet') { g.d = Math.max(0, y); g.el.style.transform = `translateY(${g.d}px)`; }
