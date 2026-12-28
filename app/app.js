@@ -70,20 +70,30 @@ const batt = (m, cls = '') => { const w = m.due ? Math.min(10, full(m)) : full(m
 
 /* ---------- decisions ---------- */
 // What waits for his answer. What he picked and typed stays here until it is really sent, whatever happens to the page or the signal.
-// One card at a time. Skip only moves a card to the back of the line; nothing is answered by it.
-const drafts = {}, sent = new Map(), later = [], waiting = () => F.decisions || [];
-const inLine = () => waiting().slice().sort((a, b) => later.indexOf(a.id) - later.indexOf(b.id));
+// The page lists them all. A tap opens one card; sending it, or going back, returns to the list.
+const drafts = {}, sent = new Map(), waiting = () => F.decisions || []; let opened = null;
 const typing = () => !!document.activeElement?.matches?.('.dec textarea');
 const DPIC = {
   today: ['#0fb5c4', '<path d="M7 4h3l2 5-2.500 2c1 2.500 2.500 4 5 5l2-2.500 5 2v3c0 1.500-1.500 3-3 3C11 21 4 13 4 7c0-1.500 1.500-3 3-3Z" fill="#fff"/>'],
   asked: ['#38b954', '<path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6l-5 4v-4H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" fill="#fff"/>'],
   problem: ['#ff6b5e', '<path d="M12 4v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="12" cy="20" r="2.400" fill="#fff"/>']
 };
+const DICON = {
+  fix: ['#0fb5c4', '<path d="M20.500 6.500a5 5 0 0 1-6.500 6L7.500 19a2.300 2.300 0 0 1-3.200-3.200L10.800 9.300a5 5 0 0 1 6-6.500l-2.900 2.900.5 3 3 .5Z" fill="#fff"/>'],
+  server: ['#ff9d2e', '<rect x="3" y="4" width="18" height="7" rx="2.500" fill="#fff"/><rect x="3" y="13" width="18" height="7" rx="2.500" fill="#fff"/><circle cx="7" cy="7.500" r="1.300" fill="#ff9d2e"/><circle cx="7" cy="16.500" r="1.300" fill="#ff9d2e"/>'],
+  talk: ['#38b954', DPIC.asked[1]],
+  calendar: ['#ff6b5e', '<path d="M8 3v4M16 3v4" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/><rect x="3" y="5.500" width="18" height="15.500" rx="3.500" fill="#fff"/><path d="m9 11 6 6M15 11l-6 6" stroke="#ff6b5e" stroke-width="2.400" stroke-linecap="round"/>'],
+  mail: ['#8b6fe0', '<rect x="2.500" y="5" width="19" height="14.500" rx="3.500" fill="#fff"/><path d="m5.500 8.500 6.500 5 6.500-5" fill="none" stroke="#8b6fe0" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'],
+  money: ['#24803a', '<circle cx="12" cy="12" r="9.500" fill="#fff"/><path d="M12 7v10M9 10l3-3 3 3" fill="none" stroke="#24803a" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>'],
+  legal: ['#3f7fd6', '<path d="M6 2.500h8.500L19 7v12.500a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z" fill="#fff"/><path d="M8 10.500h7M8 14h7M8 17.500h4" stroke="#3f7fd6" stroke-width="2" stroke-linecap="round"/>'],
+  other: ['#0b7f8a', '<path d="M8 9a4 4 0 1 1 5.500 3.700c-1 .5-1.500 1.200-1.500 2.300" fill="none" stroke="#fff" stroke-width="3.200" stroke-linecap="round"/><circle cx="12" cy="20" r="2.100" fill="#fff"/>']
+};
+const drow = d => { const [c, p] = DICON[d.icon] || DICON.other; return `<div class="card drow can"><button class="tap" data-decide="${esc(d.id)}" aria-label="${esc((d.short || d.question) + (d.about ? ', ' + d.about : ''))}"></button><i style="background:${c}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg></i><div><b>${esc(d.short || d.question)}</b>${d.about ? `<p>${esc(d.about)}</p>` : ''}</div>${chev}</div>`; };
 const step = (k, t, x) => `<div class="ds"><i style="background:${DPIC[k][0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${DPIC[k][1]}</svg></i><div><b>${esc(t)}</b><p>${esc(x)}</p></div></div>`;
 const decision = d => { const w = drafts[d.id] || {}, i = esc(d.id); return `<article class="card dec" data-dec="${i}"><h2 tabindex="-1">${esc(d.question)}</h2>${step('today', 'Today', d.today)}${step('asked', d.asked_label, d.asked)}${step('problem', 'The problem', d.problem)}
 <div class="yn"><div class="ify"><b>If yes</b><p>${esc(d.if_yes)}</p></div><div class="ifn"><b>If no</b><p>${esc(d.if_no)}</p></div></div><div class="pick"><b>What I\u2019d do</b><p>${esc(d.pick)}</p></div>
-<div class="yn">${['yes', 'no'].map(a => `<button class="btn plain ans ${a}" data-ans="${a}" aria-pressed="${w.pick === a}">${a === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div><label for="n-${i}">Tell the team something (optional)<textarea id="n-${i}" rows="2" maxlength="2000" placeholder="Write here" aria-describedby="m-${i}">${esc(w.note)}</textarea></label><div><button class="btn gold wideb" data-send ${w.busy ? 'disabled' : ''}>${w.busy ? 'Sending' : 'Send'}</button><p class="err dmsg" id="m-${i}" aria-live="polite">${esc(w.msg)}</p>${waiting().length > 1 ? '<button class="skip" data-skip>Skip for now</button>' : ''}</div></article>`; };
-const toNext = () => { scrollTo({ top: 0 }); document.querySelector('.dec h2, .dsent')?.focus({ preventScroll: true }); };
+<div class="yn">${['yes', 'no'].map(a => `<button class="btn plain ans ${a}" data-ans="${a}" aria-pressed="${w.pick === a}">${a === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div><label for="n-${i}">Tell the team something (optional)<textarea id="n-${i}" rows="2" maxlength="2000" placeholder="Write here" aria-describedby="m-${i}">${esc(w.note)}</textarea></label><div><button class="btn gold wideb" data-send ${w.busy ? 'disabled' : ''}>${w.busy ? 'Sending' : 'Send'}</button><p class="err dmsg" id="m-${i}" aria-live="polite">${esc(w.msg)}</p></div></article>`; };
+const toTop = q => { scrollTo({ top: 0 }); document.querySelector(q)?.focus({ preventScroll: true }); };
 async function decide(id) {
   const w = drafts[id] ||= {}, note = (w.note || '').trim(); if (w.busy) return;
   if (!w.pick && !note) { w.msg = 'Pick yes or no, or write something.'; return draw(true); }
@@ -92,7 +102,7 @@ async function decide(id) {
   w.busy = false; if (!F) return;
   if (!r?.ok) { w.msg = r?.error === 'gone' ? 'This one was already answered or closed. Nothing new was sent.' : r?.error === 'login' ? 'You were logged out, so it wasn\u2019t sent.' : 'It wasn\u2019t sent. Your answer is still here, so check your signal and tap Send again.'; draw(true); if (r?.error === 'login') load(); return; }
   sent.clear(); sent.set(id, { t: (w.pick ? `You said ${w.pick}${note ? ', with a note' : ''}.` : 'Your note is sent.') + ' The team picks it up on its next shift.' });
-  delete drafts[id]; F.decisions = waiting().filter(x => x.id !== id); mem.set(LAST, JSON.stringify(F)); draw(true); toNext(); load();
+  delete drafts[id]; F.decisions = waiting().filter(x => x.id !== id); mem.set(LAST, JSON.stringify(F)); if (opened === id) opened = null; draw(true); toTop('.dsent'); load();
 }
 
 /* ---------- pages ---------- */
@@ -111,8 +121,10 @@ const page = {
 ${needs()}${waiting().length ? `<section class="only"><div class="card go2 can"><a class="tap" href="#decisions" aria-label="Decisions for you"></a><i>${waiting().length}</i><b>${waiting().length === 1 ? 'decision' : 'decisions'} for you</b>${chev}</div></section>` : ''}${mine().length ? `<section class="only"><div class="card go2 can">${tap('mine', 'Things only you can do')}<i>${mine().length}</i><b>${mine().length === 1 ? 'thing' : 'things'} only you can do</b>${chev}</div></section>` : ''}<section><h2>Team</h2><div class="card four">${['researcher', 'planner', 'builder', 'tester'].map(r => robot(r)).join('')}</div></section></div>`;
   },
   decisions() {
-    const a = waiting();
-    return `<div class="dhead"><h1>Decisions</h1>${a.length ? `<i aria-label="${a.length} waiting">${a.length}</i>` : ''}</div><div class="decs">${[...sent].map(([id, x]) => `<div class="card dsent" id="sent-${esc(id)}" tabindex="-1" role="status">${okTick}<div><b>Sent</b><p>${esc(x.t)}</p></div></div>`).join('')}${a.length ? decision(inLine()[0]) : ''}${a.length || sent.size ? '' : `<div class="card none">${maria('happy')}<h2>Nothing to decide</h2><p>When the team needs an answer from you, it shows up here.</p></div>`}</div>`;
+    const a = waiting(), d = opened && a.find(x => x.id === opened);
+    if (d) return `<button class="dback" data-back><svg class="chev" viewBox="0 0 12 20" aria-hidden="true"><path d="m10 2-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/></svg>All decisions</button><div class="decs">${decision(d)}</div>`;
+    opened = null;
+    return `<div class="dhead"><h1>Decisions</h1>${a.length ? `<i aria-label="${a.length} waiting">${a.length}</i>` : ''}</div><div class="decs dlist">${[...sent].map(([id, x]) => `<div class="card dsent" id="sent-${esc(id)}" tabindex="-1" role="status">${okTick}<div><b>Sent</b><p>${esc(x.t)}</p></div></div>`).join('')}${a.map(drow).join('')}${a.length || sent.size ? '' : `<div class="card none">${maria('happy')}<h2>Nothing to decide</h2><p>When the team needs an answer from you, it shows up here.</p></div>`}</div>`;
   },
   money() {
     // What is due today comes first and is red. The amount is the same one the ping and the team's message use.
@@ -207,7 +219,7 @@ let lines = []; const nextLine = () => { if (!lines.length) lines = mix(K.lines.
 const NAV = { home: 'Home', decisions: 'Decisions', money: 'Money', team: 'Team', ideas: 'Ideas', clients: 'Clients', settings: 'Settings' };
 // Pages change without leaving a trail behind, so a swipe from the edge has nothing to go back to.
 const here = () => { const h = location.hash.slice(1); return NAV[h] ? h : 'home'; };
-const go = k => { document.body.classList.remove('menu'); if (k === here()) { scrollTo({ top: 0, behavior: 'smooth' }); return; } say = quote = null; sent.clear(); close(); history.replaceState(null, '', '#' + k); draw(); };
+const go = k => { document.body.classList.remove('menu'); if (k === here() && !(k === 'decisions' && opened)) { scrollTo({ top: 0, behavior: 'smooth' }); return; } say = quote = opened = null; sent.clear(); close(); history.replaceState(null, '', '#' + k); draw(); };
 const link = (k, h) => `<a href="#${k}" class="n-${k} ${h === k ? 'on' : ''}" ${h === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 50 50" aria-hidden="true">${NAVPIC[k]}</svg><span>${NAV[k]}</span>${k === 'decisions' && waiting().length ? `<em class="cnt" aria-label="${waiting().length} waiting">${waiting().length}</em>` : ''}</a>`;
 function draw(keep) {
   const h = here(), y = scrollY;
@@ -265,7 +277,7 @@ const autoLink = () => { if (F && !F.ceo_ready && !linking && mem.get('agentium-
 
 /* ---------- login and loading ---------- */
 function login(msg) {
-  close(); document.body.classList.remove('menu', 'full'); F = K = say = quote = null; sent.clear(); document.title = 'Agentium';
+  close(); document.body.classList.remove('menu', 'full'); F = K = say = quote = opened = null; sent.clear(); document.title = 'Agentium';
   root.innerHTML = `${wall}<div class="login"><form id="login">${maria()}<h1>Agentium</h1><label for="name">Name<input id="name" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="agentium-ceo" required></label><label for="pass">Password<span><input id="pass" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required><button type="button" data-show>Show</button></span></label>${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button class="btn sea">Log in</button><p class="s">Same name and password as Agentium HQ. You only do this once on each device.</p></form></div>`;
 }
 let busy = false;
@@ -294,7 +306,8 @@ document.addEventListener('click', async e => {
   else if ('open' in d) show(d.open);
   else if ('close' in d) close();
   else if (d.ans) { const c = t.closest('[data-dec]'), w = drafts[c.dataset.dec] ||= {}; w.pick = w.pick === d.ans ? null : d.ans; w.msg = ''; c.querySelector('.dmsg').textContent = ''; c.querySelectorAll('[data-ans]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ans === w.pick)); }
-  else if ('skip' in d) { const id = t.closest('[data-dec]').dataset.dec, i = later.indexOf(id); if (i >= 0) later.splice(i, 1); later.push(id); sent.clear(); draw(true); toNext(); }
+  else if (d.decide) { opened = d.decide; sent.clear(); draw(true); toTop('.dec h2'); }
+  else if ('back' in d) { const id = opened; opened = null; draw(true); scrollTo({ top: 0 }); [...document.querySelectorAll('[data-decide]')].find(b => b.dataset.decide === id)?.focus({ preventScroll: true }); }
   else if ('send' in d) decide(t.closest('[data-dec]').dataset.dec);
   else if (d.plan) { plan = d.plan; box.querySelectorAll('[data-plan]').forEach(b => b.setAttribute('aria-pressed', b === t)); document.getElementById('sum').innerHTML = sum(); }
   else if ('show' in d) { const i = document.getElementById('pass'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; t.textContent = on ? 'Hide' : 'Show'; i.focus(); }
@@ -321,7 +334,7 @@ root.addEventListener('submit', async e => {
     if (!r.ok && em.toLowerCase() === 'agentium-ceo') { const p = await linkCeo(pw).catch(() => false); if (p) r = await rpc('app_login', { p_user: em, p_proof: p, p_pass: pw }); else r.error = 'That password doesn\u2019t open Agentium HQ. Check it and try again.'; } if (!r.ok) { login(r.error); document.getElementById('name').value = em; document.getElementById('pass').value = pw; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') close(), document.body.classList.remove('menu'); });
-addEventListener('hashchange', () => { document.body.classList.remove('menu'); say = quote = null; sent.clear(); close(); if (F) draw(); });
+addEventListener('hashchange', () => { document.body.classList.remove('menu'); say = quote = opened = null; sent.clear(); close(); if (F) draw(); });
 document.addEventListener('input', e => { const c = e.target.closest?.('[data-dec]'); if (c) { const w = drafts[c.dataset.dec] ||= {}; w.note = e.target.value; w.msg = ''; c.querySelector('.dmsg').textContent = ''; } if (e.target.id === 'many') { many = +e.target.value; document.getElementById('sum').innerHTML = sum(); } });
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'home' && F) go('home'); });
 // Fingers: from the left edge the menu comes out, left closes it, and down closes a sheet.
