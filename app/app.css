@@ -164,3 +164,4 @@ main{max-width:1180px;margin:0;padding:40px 44px 150px!important;gap:28px}h1{fon
 .two{display:flex;gap:10px}
 .bill.due .n b,.bill.due .n span{color:#d63a2f}.bill.due .n span{font-weight:700}
 .now label{display:block;font-weight:600}.now>div{display:flex;gap:10px;margin-top:10px}.now input{flex:1;min-width:0;min-height:48px;padding:0 14px;border:2px solid #cfdde4;border-radius:14px;font:600 18px Figtree,sans-serif;color:#22313f;background:#fff}
+.paidok{justify-content:center;font-size:19px}
