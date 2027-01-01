@@ -12,6 +12,7 @@ const pct = (d, n) => n ? Math.floor(100 * d / n) : 0;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Nicosia' }).format(new Date());
 const day = s => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(s + 'T12:00:00Z'));
 const num = (n, d = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+const amt = (u, n) => u + num(n, Number.isInteger(+n) ? 0 : 2);
 const eur = n => '€' + num(n);
 const ago = s => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 6e4)), p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'} ago`; return m < 2 ? 'just now' : m < 60 ? p(m, 'minute') : m < 1440 ? p(Math.round(m / 60), 'hour') : p(Math.round(m / 1440), 'day'); };
 const mix = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
@@ -108,8 +109,9 @@ async function decide(id) {
 /* ---------- pages ---------- */
 // What needs him shows only when there is something. A dead line is loud, on top. Anything else is one small row that opens.
 const alarm = () => F.needs.filter(n => n.kind === 'line_down').map(n => `<section class="need line_down"><h2>${esc(n.title)}</h2>${n.body ? `<p>${esc(n.body)}</p>` : ''}</section>`).join('');
-// Several batteries due at once are still one row on Home; it opens Money, where each has its own button.
-const needs = () => { const ups = F.needs.filter(n => n.kind === 'topup_today'); return (ups.length > 1 ? `<section class="only"><div class="card go2 can red"><a class="tap" href="#money" aria-label="Top up ${ups.length} batteries"></a><i>${ups.length}</i><b>batteries to top up</b>${chev}</div></section>` : '') + F.needs.filter(n => n.kind !== 'line_down' && !(n.action_url || '').endsWith('/app/#decisions') && !(ups.length > 1 && n.kind === 'topup_today')).map(n => { const m = n.kind === 'topup_today' && F.money.find(x => x.account === n.account); return `<section class="only"><div class="card go2 can red">${tap(m ? 'credit:' + m.account : 'need:' + n.id, n.title)}${m ? batt(m, 'mini') + `<b>Top up ${esc(m.short)}</b><em>${esc(m.unit)}${num(m.add)}</em>` : `<i>!</i><b>${esc(n.title)}</b>`}${chev}</div></section>`; }).join(''); };
+// Several things to pay at once are still one row on Home; it opens Money, where each has its own button.
+const needs = () => { const ups = F.needs.filter(n => n.kind === 'topup_today' || n.kind === 'bill_due'); return (ups.length > 1 ? `<section class="only"><div class="card go2 can red"><a class="tap" href="#money" aria-label="${ups.length} things to pay"></a><i>${ups.length}</i><b>things to pay</b>${chev}</div></section>` : '') + F.needs.filter(n => n.kind !== 'line_down' && !(n.action_url || '').endsWith('/app/#decisions') && !(ups.length > 1 && ups.includes(n))).map(n => { const m = n.kind === 'topup_today' && F.money.find(x => x.account === n.account); return `<section class="only"><div class="card go2 can red">${tap(m ? 'credit:' + m.account : n.kind === 'bill_due' ? 'bill:' + n.account : 'need:' + n.id, n.title)}${m ? batt(m, 'mini') + `<b>Top up ${esc(m.short)}</b><em>${esc(m.unit)}${num(m.add)}</em>` : `<i>!</i><b>${esc(n.title)}</b>`}${chev}</div></section>`; }).join(''); };
+const typed = k => k === 'openai' || k === 'gemini';   // no program can read these two
 const doneBtn = n => n ? `<button class="btn plain" data-done="${esc(n.id)}">Done</button>` : '';
 const fill = (w, c) => `<i data-w="${w}" style="background:${c}"></i>`;
 const STAGES = ['Idea', 'Checked', 'Planned', 'Built', 'Done'], IDEA = { Idea: ['#fff0c7', '#6b4a00'], Checked: ['#fff0c7', '#6b4a00'], Planned: ['#d5f1f4', '#07565e'], Building: ['#e6e0ff', '#4a30ad'], Built: ['#dff5e4', '#1f6b2f'], Done: ['#dff5e4', '#1f6b2f'] };
@@ -129,9 +131,9 @@ ${needs()}${waiting().length ? `<section class="only"><div class="card go2 can">
   money() {
     // What is due today comes first and is red. The amount is the same one the ping and the team's message use.
     const creds = F.money.filter(m => m.usage || (m.sub && m.left != null && !m.next_due)).sort((a, b) => !!b.due - !!a.due), cr = creds.map(m => `<div class="cell can">${tap('credit:' + m.account, m.short + ' credit')}${batt(m)}<b>${esc(m.unit)}${num(m.left, 2)}</b><span>${esc(m.short)}</span>${m.due && m.url && m.add ? act(m.url, 'Top up', 'red').replace('</a>', `<small>${esc(m.unit)}${num(m.add)}</small></a>`) : ''}</div>`).join('');
-    const cl = F.costs.find(c => c.key === 'claude_month'), bills = [...F.money.filter(m => +m.monthly).map(m => ({ key: m.account, name: m.short, sub: m.sub, color: m.color, unit: m.unit, n: +(m.next_due ?? m.monthly), on: nextOn(m.day) })).sort((a, b) => a.on < b.on ? -1 : 1), { key: 'claude', name: cl.label, sub: 'the team', color: '#7a5af0', unit: '€', n: cost('claude_month') }];
+    const bills = F.bills || [], when = b => b.due ? (b.late ? 'overdue' : b.days === 1 ? 'tomorrow' : 'today') : day(b.on);
     return `<h1>Money</h1><div class="money"><div class="col"><section><h2>Credit left</h2><div class="card batts">${cr}</div></section>
-<section><div class="split"><h2>Bills</h2><b>${eur(bills.reduce((s, b) => s + toEur(b.unit, b.n), 0))} a month</b></div><div class="card bills">${bills.map(b => `<div class="bill can">${tap('bill:' + b.key, b.name)}<i style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</i><div><b>${esc(b.name)}</b><span>${esc(b.sub)}</span></div><div class="n"><b>${esc(b.unit)}${num(b.n)}</b><span>${b.on ? day(b.on) : 'monthly'}</span></div>${chev}</div>`).join('')}</div></section></div>
+<section><div class="split"><h2>Bills</h2><b>${eur(bills.reduce((s, b) => s + toEur(b.unit, +b.amount), 0))} a month</b></div><div class="card bills">${bills.map(b => `<div class="bill can${b.due ? ' due' : ''}">${tap('bill:' + b.key, b.name)}<i style="background:${esc(b.color)}" aria-hidden="true">${esc(b.name[0])}</i><div><b>${esc(b.name)}</b><span>${esc(b.sub)}</span></div><div class="n"><b>${esc(amt(b.unit, b.due ? b.pay : b.amount))}</b><span>${when(b)}</span></div>${chev}</div>`).join('')}</div></section></div>
 <section class="col"><h2>Bundles, a month</h2><div class="bunds">${F.bundles.map(b => { const c = Math.round(bundle(b)), row = (t, w, col, n) => `<div class="row"><span>${t}</span><div>${fill(w, col)}</div><b>${eur(n)}</b></div>`; return `<div class="card bund can">${tap('bundle:' + b.name, b.name)}<div class="split"><h3>${esc(b.name)}</h3><em>you keep ${eur(b.price - c)}</em>${chev}</div>${row('it costs', Math.round(100 * c / b.price), '#ff8175', c)}${row('you charge', 100, '#38b954', b.price)}</div>`; }).join('')}</div></section></div>`;
   },
   team() {
@@ -173,13 +175,13 @@ const open = {
   need(id) { const n = F.needs.find(x => String(x.id) === id); return n ? `<div class="top"><h1>${esc(n.title)}</h1><p>${esc(n.body || '')}</p></div><div class="tu">${act(n.action_url, n.action_label)}${doneBtn(n)}</div><p class="note">${esc(n.blocks)}</p>` : ''; },
   credit(k) {
     const m = F.money.find(x => x.account === k); if (!m) return ''; const u = +F.used?.[k] || 0, days = u > 0 ? Math.floor(m.left / (u / 14)) : 0;
-    return `<div class="top">${batt(m, 'huge')}<h1>${esc(m.short)}</h1><p>${esc(K.accounts[k] || '')}</p></div>${m.due && m.url && m.add ? `<div class="tu">${act(m.url, `Top up ${m.unit}${num(m.add)}`, 'red')}${doneBtn(F.needs.find(n => n.kind === 'topup_today' && n.account === k))}</div>${m.blocks ? `<p class="note">${esc(m.blocks)}</p>` : ''}${m.card_pays ? `<p class="note">With VAT your card pays ${esc(m.unit)}${num(m.card_pays, 2)}.</p>` : ''}${m.account_name ? `<p class="note">Check it says ${esc(m.account_name)} there before you pay.</p>` : ''}` : ''}${facts([[esc(m.unit) + num(m.left, 2), 'left'], ...(m.usage ? [[esc(m.unit) + num(u, 2), 'used in two weeks'], ...(days ? [[days > 60 ? '2 months' : days + ' days', days > 60 ? 'or more, at this pace' : 'at this pace']] : [])] : [[esc(m.unit) + num(m.next_due ?? m.monthly), 'next bill, ' + day(nextOn(m.day))]])])}`;
+    return `<div class="top">${batt(m, 'huge')}<h1>${esc(m.short)}</h1><p>${esc(K.accounts[k] || '')}</p></div>${m.due && m.url && m.add ? `<div class="tu">${act(m.url, `Top up ${m.unit}${num(m.add)}`, 'red')}${typed(k) ? '' : doneBtn(F.needs.find(n => n.kind === 'topup_today' && n.account === k))}</div>${m.blocks ? `<p class="note">${esc(m.blocks)}</p>` : ''}${m.card_pays ? `<p class="note">With VAT your card pays ${esc(m.unit)}${num(m.card_pays, 2)}.</p>` : ''}${m.account_name ? `<p class="note">Check it says ${esc(m.account_name)} there before you pay.</p>` : ''}` : ''}${facts([[esc(m.unit) + num(m.left, 2), 'left'], ...(m.usage ? [[esc(m.unit) + num(u, 2), 'used in two weeks'], ...(days ? [[days > 60 ? '2 months' : days + ' days', days > 60 ? 'or more, at this pace' : 'at this pace']] : [])] : [[esc(m.unit) + num(m.next_due ?? m.monthly), 'next bill, ' + day(nextOn(m.day))]])])}${typed(k) ? `<form class="card2 now" data-now="${esc(k)}"><label for="nowis">Topped up? Type what it shows now</label><div><input id="nowis" inputmode="decimal" autocomplete="off" placeholder="${esc(m.unit)}" aria-describedby="nowmsg"><button class="btn sea">Save</button></div><p class="note" id="nowmsg" role="status"></p></form>` : ''}`;
   },
   bill(k) {
-    const m = F.money.find(x => x.account === k), cl = F.costs.find(c => c.key === 'claude_month');
-    if (!m) return top(badge({ color: '#7a5af0', name: cl.label }), cl.label, K.accounts.claude) + facts([[eur(cost('claude_month')), 'a month']]);
-    const n = +(m.next_due ?? m.monthly), on = nextOn(m.day), left = Math.round((Date.parse(on) - Date.parse(today())) / 864e5);
-    return top(badge({ color: m.color, name: m.short }), m.short, K.accounts[k]) + facts([[esc(m.unit) + num(n), 'about ' + eur(toEur(m.unit, n))], [day(on), 'next bill'], [left, left === 1 ? 'day left' : 'days left'], ...(m.left == null ? [] : [[esc(m.unit) + num(m.left, 2), 'already in there']])]);
+    const b = (F.bills || []).find(x => x.key === k); if (!b) return '';
+    const m = F.money.find(x => x.account === k), next = k === 'zadarma' ? 'paid until' : 'next bill';
+    return top(badge(b), b.name, K.accounts[k] || '') + (b.due ? `<div class="tu">${act(b.url, `Pay ${amt(b.unit, b.pay)}`, 'red')}${b.how === 'tap' ? doneBtn(F.needs.find(n => n.kind === 'bill_due' && n.account === k)) : ''}</div><p class="note">${esc(b.blocks)}</p><p class="note">${b.how === 'tap' ? 'Move the money onto your card first. Tap Done when it is paid.' : 'Move the money onto your card first. This clears by itself once it is paid.'}</p>` : '')
+      + facts([[esc(amt(b.unit, b.amount)), 'a month'], [day(b.on), next], ...(m?.left > 0 ? [[esc(m.unit) + num(m.left, 2), 'already in there']] : [])]);
   },
   bundle(name) {
     const b = F.bundles.find(x => x.name === name), calls = b.minutes / cost('call_minutes'), c = bundle(b), parts = [['Her brain', b.minutes * cost('brain_min'), '#0fb5c4'], ['Her voice and ears', b.minutes * (cost('voice_min') + cost('ears_min')), '#7a5af0'], ['Grading her calls', calls * cost('grade_call'), '#ffae1f'], ['Phone lines', cost('number') + +b.channels, '#ff8175'], ['Servers', cost('server') * b.servers + cost('phonebox'), '#2f6fed']], hi = Math.max(...parts.map(x => x[1])), lines = K.at_once?.[name];
@@ -291,8 +293,8 @@ async function load(first) {
     if (!have || have.v !== r.content_v) { const q = await rpc('app_content', { p_token: token }); if (!q.ok) throw new Error('net'); c = { ...q.content, v: r.content_v }; mem.set(PRIV, JSON.stringify(c)); }
     r.decisions = (dec?.ok ? dec.list : F?.decisions || []).filter(x => !sent.has(x.id));
     mem.set(TK, token); const was = stale; stale = false; F = r; K = c; mem.set(LAST, JSON.stringify(r));
-    const sig = JSON.stringify([r.steps.map(s => s.status), r.needs, r.costs, r.bundles, r.money.map(m => [m.left, m.next_due, m.monthly, m.due, m.add]), r.usage?.week, r.line.up, r.line.why, r.awake?.role, r.content_v, r.calls, r.used, r.decisions]);
-    if (typing()) lastSig = '';   // never pull the page away while he is typing
+    const sig = JSON.stringify([r.steps.map(s => s.status), r.needs, (r.bills || []).map(b => [b.key, b.due, b.pay, b.on, b.late]), r.costs, r.bundles, r.money.map(m => [m.left, m.next_due, m.monthly, m.due, m.add]), r.usage?.week, r.line.up, r.line.why, r.awake?.role, r.content_v, r.calls, r.used, r.decisions]);
+    if (typing() || document.activeElement?.id === 'nowis') lastSig = '';   // never pull the page away while he is typing
     else if (first || was || sig !== lastSig) { lastSig = sig; draw(!first); }
     autoLink();
   } catch {
@@ -332,6 +334,13 @@ root.addEventListener('submit', async e => {
   try { let proof = null; if (em.toLowerCase() === 'agentium-ceo') { const c = await rpc('app_ceo_params', {}); if (c.salt) proof = await print(await stretch(pw, unhex(c.salt), c.iter)); }
     let r = await rpc('app_login', { p_user: em, p_proof: proof, p_pass: pw });
     if (!r.ok && em.toLowerCase() === 'agentium-ceo') { const p = await linkCeo(pw).catch(() => false); if (p) r = await rpc('app_login', { p_user: em, p_proof: p, p_pass: pw }); else r.error = 'That password doesn\u2019t open Agentium HQ. Check it and try again.'; } if (!r.ok) { login(r.error); document.getElementById('name').value = em; document.getElementById('pass').value = pw; return; } token = r.token; mem.set(TK, token); await load(true); } catch { login('No connection. Try again in a moment.'); }
+});
+document.addEventListener('submit', async e => {
+  const k = e.target.dataset?.now; if (!k) return; e.preventDefault();
+  const i = e.target.querySelector('input'), b = e.target.querySelector('button'), m = e.target.querySelector('.note'), n = parseFloat(i.value.replace(',', '.').replace(/[^0-9.]/g, ''));
+  if (!(n >= 0)) { m.textContent = 'Type the number, like 16.16.'; return; }
+  b.disabled = true; m.textContent = 'Saving'; const r = await rpc('hq_set_balance', { p_token: token, p_account: k, p_amount: n }).catch(() => null);
+  b.disabled = false; m.textContent = r?.ok ? 'Saved. It shows here in about two minutes.' : 'It wasn\u2019t saved. Check your signal and try again.'; if (r?.ok) i.blur();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') close(), document.body.classList.remove('menu'); });
 addEventListener('hashchange', () => { document.body.classList.remove('menu'); say = quote = opened = null; sent.clear(); close(); if (F) draw(); });
